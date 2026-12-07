@@ -13,7 +13,7 @@
       navStore: "المتجر", navClothing: "ملابس", navCaps: "كابات", navBags: "شنط", navShoes: "أحذية",
       filterColor: "اللون", filterSize: "المقاس", filterSort: "ترتيب",
       sortFeatured: "الأبرز", sortPriceAsc: "السعر: من الأقل", sortPriceDesc: "السعر: من الأعلى", sortRating: "الأعلى تقييمًا",
-      filterReset: "إعادة تعيين", filterEmpty: "ما فيش قطع مطابقة للفلاتر دي. جرّب توسع الاختيار.",
+      filterReset: "إعادة تعيين", filterEmpty: "ما فيش قطع مطابقة للفلاتر دي. جرّب توسع الاختيار.", comingSoon: "قريبًا",
       colorLabel: "اللون", sizeLabel: "المقاس", sizeGuide: "دليل المقاسات",
       sizeGuideTitle: "دليل المقاسات", sgSize: "المقاس", sgChest: "الصدر (سم)", sgWaist: "الخصر (سم)", sgShoe: "الحذاء (EU)",
       sizeGuideNote: "لو محتار بين مقاسين، اختار الأكبر لراحة الشتاء.",
@@ -33,7 +33,7 @@
       confirmOrder: "تأكيد الطلب", processing: "بنأكد طلبك…",
       successTitle: "تم استلام طلبك", orderNumber: "رقم الطلب",
       successNote: "هنبعتلك تأكيد وتتبع للشحنة على جوالك.", continueShopping: "متابعة التسوق",
-      errName: "اكتب الاسم الكامل", errPhone: "رقم جوال سعودي صحيح يبدأ بـ 05",
+      errName: "اكتب الاسم الكامل", errPhone: "رقم جوال سعودي صحيح يبدأ بـ ٠٥",
       errCity: "اختر المدينة", errAddress: "اكتب عنوان واضح (٨ أحرف على الأقل)",
       searchPlaceholder: "دوّر على جاكيت، كاب، حذاء…", searchAll: "الكل",
       searchEmpty: "ما لقينا نتائج لـ «{q}». جرّب كلمة تانية.",
@@ -52,7 +52,7 @@
       navStore: "Store", navClothing: "Clothing", navCaps: "Caps", navBags: "Bags", navShoes: "Shoes",
       filterColor: "Color", filterSize: "Size", filterSort: "Sort",
       sortFeatured: "Featured", sortPriceAsc: "Price: low to high", sortPriceDesc: "Price: high to low", sortRating: "Top rated",
-      filterReset: "Reset", filterEmpty: "No pieces match these filters. Try widening your choices.",
+      filterReset: "Reset", filterEmpty: "No pieces match these filters. Try widening your choices.", comingSoon: "Coming soon",
       colorLabel: "Color", sizeLabel: "Size", sizeGuide: "Size guide",
       sizeGuideTitle: "Size Guide", sgSize: "Size", sgChest: "Chest (cm)", sgWaist: "Waist (cm)", sgShoe: "Shoe (EU)",
       sizeGuideNote: "Between sizes? Size up for winter comfort.",
@@ -153,8 +153,8 @@
       s = '<path d="M44 112 Q48 54 100 50 Q152 54 156 112 Z" fill="' + c + '"/>' +
         '<path d="M100 50 L100 112 M68 58 Q62 84 64 112 M132 58 Q138 84 136 112" stroke="' + d + '" stroke-width="3" fill="none" opacity=".55"/>' +
         '<ellipse cx="100" cy="48" rx="10" ry="5.5" fill="' + d + '"/>' +
-        '<path d="M30 112 Q100 130 170 112 Q178 126 160 132 Q100 146 40 132 Q22 126 30 112 Z" fill="' + d + '"/>' +
-        '<path d="M44 118 Q100 132 156 118" stroke="' + l + '" stroke-width="3" fill="none" opacity=".7"/>' +
+        '<path d="M26 112 Q100 129 174 112 Q183 124 165 133 Q100 147 35 133 Q17 124 26 112 Z" fill="' + d + '"/>' +
+        '<path d="M42 119 Q100 133 158 119" stroke="' + l + '" stroke-width="3" fill="none" opacity=".7"/>' +
         '<circle cx="100" cy="88" r="9" fill="' + l + '"/>';
     } else if (kind === "beanie") {
       s = '<circle cx="100" cy="38" r="14" fill="' + l + '"/>' +
@@ -209,8 +209,12 @@
   var world = $("world"), scene = $("scene"), hero = $("hero");
   var filterBar = $("filterBar"), filterEmpty = $("filterEmpty");
   var HALF = 1600;
-  var WALK_ORDER = ["overview", "bags", "clothing", "caps", "shoes"];
-  var STATION_YAW = { overview: -135, bags: -90, clothing: 0, caps: 90, shoes: 180 };
+  /* Yaw convention (applyCam rotates the world by -yaw): yaw 0 faces the
+     clothing wall (north, -z), -90 faces caps (east, +x), +90 faces bags
+     (west, -x), 180 faces shoes (south, +z). Overview sits in the NE corner
+     looking SW (yaw 135) so shoes read left and bags right. */
+  var WALK_ORDER = ["caps", "clothing", "bags", "overview", "shoes"];
+  var STATION_YAW = { overview: 135, caps: -90, clothing: 0, bags: 90, shoes: 180 };
   var cam = { x: 900, y: 0, z: -900, yaw: -160, pitch: 0 };
   var lookYaw = 0, lookPitch = 0, bobY = 0;
   var stations = {};
@@ -227,24 +231,29 @@
     var vw = scene.clientWidth || window.innerWidth;
     var vh = scene.clientHeight || window.innerHeight;
     var WW = Math.round(clamp(vw * 1.9, 880, 1700));
-    var WH = Math.round(WW * 0.68);
-    var P = Math.round(clamp(vw * 0.95, 520, 1100));
+    // Wall height follows the viewport aspect (bounded) so the wall can fill
+    // ~92% of the width and ~86% of the height at a station on any desktop.
+    var WH = Math.round(WW * clamp((vh / vw) * 0.94, 0.46, vw < 640 ? 0.98 : 0.72));
+    var P = Math.round(clamp(vw * 0.95, 420, 1100));
     var root = document.documentElement.style;
     root.setProperty("--wall-w", WW + "px");
     root.setProperty("--wall-h", WH + "px");
     root.setProperty("--half", HALF + "px");
     root.setProperty("--u", (WW / 100) + "px");
     scene.style.perspective = P + "px";
-    var dW = WW * P / (vw * 0.97);
-    if (vw < 640) dW = WW * P / (vw * 1.45); // stand closer on phones; look-drag reveals wall edges
-    var dH = WH * P / (vh * 0.9);
-    var d = clamp(Math.max(dW, dH), 850, 2900);
+    // CSS perspective: rendered fraction f = W*P / ((P + d) * vw), where d is
+    // the camera-to-wall distance. (The old formula omitted the +P term, so
+    // stations rendered at roughly half the intended size.)
+    function distFor(fw, fh) { return Math.max(WW * P / (vw * fw) - P, WH * P / (vh * fh) - P); }
+    var d = vw < 640 ? distFor(1.45, 0.8) : distFor(0.92, 0.86); // phones stand closer; look-drag reveals edges
+    d = clamp(d, 180, HALF * 1.3);
+    var oc = Math.round(HALF * (vw < 640 ? 0.88 : 0.855));
     stations = {
-      overview: { x: HALF * 0.4, y: 0, z: -HALF * 0.4, yaw: STATION_YAW.overview },
-      clothing: { x: 0, y: 0, z: -HALF + d, yaw: 0 },
-      caps: { x: HALF - d, y: 0, z: 0, yaw: 90 },
-      shoes: { x: 0, y: 0, z: HALF - d, yaw: 180 },
-      bags: { x: -HALF + d, y: 0, z: 0, yaw: -90 }
+      overview: { x: oc, y: 0, z: -oc, yaw: STATION_YAW.overview, pitch: -6.5 },
+      clothing: { x: 0, y: 0, z: -HALF + d, yaw: STATION_YAW.clothing, pitch: 0 },
+      caps: { x: HALF - d, y: 0, z: 0, yaw: STATION_YAW.caps, pitch: 0 },
+      shoes: { x: 0, y: 0, z: HALF - d, yaw: STATION_YAW.shoes, pitch: 0 },
+      bags: { x: -HALF + d, y: 0, z: 0, yaw: STATION_YAW.bags, pitch: 0 }
     };
     if (!walking) {
       var st = stations[state.view] || stations.overview;
@@ -260,7 +269,7 @@
   }
   function setCamToStation(name) {
     var st = stations[name]; if (!st) return;
-    cam.x = st.x; cam.y = st.y; cam.z = st.z; cam.yaw = st.yaw; cam.pitch = 0;
+    cam.x = st.x; cam.y = st.y; cam.z = st.z; cam.yaw = st.yaw; cam.pitch = st.pitch || 0;
     lookYaw = 0; lookPitch = 0; bobY = 0;
     applyCam();
   }
@@ -279,7 +288,7 @@
       return;
     }
     walking = true;
-    var from = { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw + lookYaw };
+    var from = { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw + lookYaw, pitch: cam.pitch + lookPitch };
     lookYaw = 0; lookPitch = 0;
     // Path control point: midpoint pulled toward room center so the walk arcs through the room.
     var mx = (from.x + target.x) / 2 * 0.55, mz = (from.z + target.z) / 2 * 0.55;
@@ -296,6 +305,7 @@
       cam.x = q * q * from.x + 2 * q * e * mx + e * e * target.x;
       cam.z = q * q * from.z + 2 * q * e * mz + e * e * target.z;
       cam.yaw = normAngle(from.yaw + yawDelta * e);
+      cam.pitch = from.pitch + ((target.pitch || 0) - from.pitch) * e;
       bobY = Math.sin(p * Math.PI * 3) * 5 * (1 - p * 0.35);
       applyCam();
       if (p > 0.42 && !faded) { faded = true; $("sceneFade").classList.add("on"); }
@@ -346,11 +356,20 @@
 
   /* Drag = look around from the current station (yaw ±35°, pitch ±8°).
      A long drag past the look limit walks to the adjacent station.
-     Clicks are distinguished by a movement threshold: no pointer capture
-     is taken until the threshold is crossed, so plain clicks on tiles and
-     buttons fire natively and open products. */
+     Clicks are distinguished by a movement threshold (≤6px = click).
+     No pointer capture is taken: capture retargets the click to the scene
+     and swallows product clicks. Instead, a real drag arms a one-shot
+     click suppressor (capture phase) so releasing a look-drag over a tile
+     never opens it, while plain clicks fire natively on every wall. */
+  var suppressNextClick = false, suppressTimer = null;
+  scene.addEventListener("click", function (e) {
+    if (!suppressNextClick) return;
+    suppressNextClick = false;
+    e.preventDefault(); e.stopPropagation();
+  }, true);
   scene.addEventListener("pointerdown", function (e) {
     if (walking) return;
+    if (e.button !== undefined && e.button !== 0) return;
     if (e.target.closest(".pill-nav,.filter-bar,.hero")) return;
     startX = e.clientX; startY = e.clientY; lastX = e.clientX; lastY = e.clientY;
     lastT = performance.now(); dragActive = false; dragMoved = false; yawVel = 0; overshoot = 0;
@@ -361,10 +380,9 @@
     var dx = e.clientX - lastX, dy = e.clientY - lastY;
     var totalDx = e.clientX - startX, totalDy = e.clientY - startY;
     if (!dragActive) {
-      if (Math.abs(totalDx) < DRAG_THRESHOLD && Math.abs(totalDy) < DRAG_THRESHOLD) return;
+      if (Math.abs(totalDx) <= DRAG_THRESHOLD && Math.abs(totalDy) <= DRAG_THRESHOLD) return;
       dragActive = true; dragMoved = true;
       scene.classList.add("dragging");
-      try { scene.setPointerCapture(e.pointerId); } catch (err) {}
     }
     var now = performance.now(), dt = Math.max(1, now - lastT);
     var dYaw = -dx * 0.07;
@@ -389,7 +407,11 @@
     var wasDrag = dragActive;
     startX = null; dragActive = false;
     scene.classList.remove("dragging");
-    if (!wasDrag || walking) return; // plain click: native handlers take it
+    if (!wasDrag) return; // plain click (≤6px): native handlers take it
+    suppressNextClick = true;
+    if (suppressTimer) clearTimeout(suppressTimer);
+    suppressTimer = setTimeout(function () { suppressNextClick = false; }, 400);
+    if (walking) return;
     // A fast flick toward a look edge walks to the adjacent station.
     if (Math.abs(yawVel) > 0.22 && Math.abs(lookYaw) > 20) {
       walkStep(lookYaw > 0 ? 1 : -1);
@@ -411,13 +433,23 @@
   }
   scene.addEventListener("pointerup", endDrag);
   scene.addEventListener("pointercancel", endDrag);
+  window.addEventListener("pointerup", endDrag);
+  window.addEventListener("pointercancel", endDrag);
 
   var wheelLock = false;
   scene.addEventListener("wheel", function (e) {
     e.preventDefault();
-    if (wheelLock || walking) return;
+    if (walking) return;
     var d = e.deltaY + e.deltaX;
     if (Math.abs(d) < 8) return;
+    // Wheel over the clothing coverflow steps jackets; elsewhere it walks.
+    if (state.view === "clothing" && e.target.closest && e.target.closest(".coverflow")) {
+      if (wheelLock) return;
+      wheelLock = true; setTimeout(function () { wheelLock = false; }, 320);
+      cfStep(d > 0 ? 1 : -1);
+      return;
+    }
+    if (wheelLock) return;
     wheelLock = true; setTimeout(function () { wheelLock = false; }, 500);
     walkStep(d > 0 ? 1 : -1);
   }, { passive: false });
@@ -446,12 +478,52 @@
     var active = state.wishlist.indexOf(p.id) >= 0;
     return '<button class="heart-mini' + (active ? " active" : "") + '" type="button" data-heart="' + p.id + '" aria-label="' + t("wishlistLabel") + '">' + heartSVG() + "</button>";
   }
+  /* ---------------- Real product photos (SVG art stays as fallback) ---------------- */
+  function photoURL(base, w) {
+    if (!base) return "";
+    if (base.indexOf("unsplash") >= 0) return base + "?auto=format&fit=crop&w=" + w + "&h=" + w + "&q=70";
+    return base + "?auto=compress&cs=tinysrgb&w=" + w + "&h=" + w + "&fit=crop";
+  }
+  function photoBaseFor(p, colorId) {
+    if (p.photoColors && p.photoColors[colorId]) return p.photoColors[colorId];
+    return p.photo || "";
+  }
+  /* Color treatment when the selected variant has no photo of its own:
+     a soft-light overlay in the variant color + a matching filter shift. */
+  function tintFor(p, colorId) {
+    if (p.photoColors && p.photoColors[colorId]) return null;
+    if (colorId === p.colors[0]) return p.photoTint ? p.photoTint : null;
+    return colorId;
+  }
+  function tintFilter(colorId) {
+    if (colorId === "black") return "brightness(.5) contrast(1.06) saturate(.35)";
+    if (colorId === "white") return "brightness(1.28) saturate(.3) contrast(.96)";
+    if (colorId === "grey") return "saturate(.22) brightness(1.03)";
+    if (colorId === "navy") return "brightness(.82) saturate(1.05)";
+    if (colorId === "burgundy") return "brightness(.86) saturate(1.08)";
+    if (colorId === "sage") return "brightness(1.06) saturate(.8)";
+    return "saturate(1.08)";
+  }
+  function visualHTML(p, colorId, mode) {
+    var base = photoBaseFor(p, colorId);
+    var svg = art(p.kind, colorId);
+    if (!base) return svg;
+    var w = mode === "thumb" ? 400 : 700;
+    var tint = tintFor(p, colorId);
+    var loadAttrs = mode === "detail" ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
+    return '<span class="ph-wrap"><span class="ph-fallback">' + svg + "</span>" +
+      '<img class="ph-img" src="' + photoURL(base, w) + '" alt="" ' + loadAttrs + ' decoding="async" draggable="false"' +
+      (tint ? ' style="filter:' + tintFilter(tint) + '"' : "") +
+      ' onerror="this.classList.add(\'ph-failed\')">' +
+      (tint ? '<span class="ph-tint" style="background:' + colorHex(tint) + '"></span>' : "") +
+      "</span>";
+  }
   function tileHTML(p) {
     var dot = p.stock === "ok" ? "" : (p.stock === "low" ? " low" : " out");
     return '<div class="tile-wrap' + (p.stock === "out" ? " soldout" : "") + '">' +
       '<button class="tile" type="button" data-open="' + p.id + '" aria-label="' + pName(p) + '">' +
       '<span class="stock-dot' + dot + '"></span>' +
-      '<span class="tile-art">' + art(p.kind, p.colors[0]) + "</span>" +
+      '<span class="tile-art">' + visualHTML(p, p.colors[0], "tile") + "</span>" +
       '<span class="tile-meta"><span class="tile-name">' + pName(p) + '</span>' +
       '<span class="tile-price">' + fmtPrice(p.price) + "</span></span></button>" +
       heartBtnHTML(p) + "</div>";
@@ -473,7 +545,7 @@
     var list = filteredProducts(cat);
     var boardClass = cat === "caps" ? "pegboard" : (cat === "shoes" ? "metal-grid" : "cubbies");
     var cells = list.slice(0, 12).map(tileHTML);
-    while (cells.length < 12) cells.push('<div class="tile-empty" aria-hidden="true"></div>');
+    while (cells.length < 12) cells.push('<div class="tile-empty" aria-hidden="true"><span class="empty-mark">ATLAS</span><span class="empty-soon">' + t("comingSoon") + "</span></div>");
     wall.innerHTML = '<div class="wall-sign">' + t("wallSign") + "</div>" +
       wallChipHTML(cat) +
       '<div class="grid-wall ' + boardClass + '">' + cells.join("") + "</div>";
@@ -490,7 +562,7 @@
     var items = cfList.map(function (p, i) {
       return '<button class="cf-item" type="button" data-cf="' + i + '" data-open="' + p.id + '" aria-label="' + pName(p) + '">' +
         '<svg class="hanger" viewBox="0 0 44 20" aria-hidden="true"><path d="M22 1 a3.2 3.2 0 1 1 3.2 3.2 L41 18 L3 18 Z" fill="none" stroke="#3A3A40" stroke-width="2.2"/></svg>' +
-        '<span class="cf-art">' + art(p.kind, p.colors[0]) + "</span></button>";
+        '<span class="cf-art">' + visualHTML(p, p.colors[0], "cf") + "</span></button>";
     }).join("");
     wall.innerHTML = '<div class="wall-sign big">' + t("wallSign") + "</div>" +
       wallChipHTML("clothing") +
@@ -531,37 +603,8 @@
   function bindCoverflow() {
     var cf = $("coverflow");
     if (!cf) return;
-    var startX = null, startPos = 0, cfDrag = false;
-    cf.addEventListener("pointerdown", function (e) {
-      e.stopPropagation();
-      startX = e.clientX; startPos = state.cfPos; cfDrag = false;
-    });
-    cf.addEventListener("pointermove", function (e) {
-      if (startX === null || e.buttons === 0) return;
-      var dx = e.clientX - startX;
-      if (!cfDrag) {
-        if (Math.abs(dx) < DRAG_THRESHOLD) return;
-        cfDrag = true;
-        cf.classList.add("dragging");
-        try { cf.setPointerCapture(e.pointerId); } catch (err) {}
-      }
-      var dirSign = state.lang === "ar" ? 1 : -1;
-      state.cfPos = Math.max(-0.4, Math.min(cfList.length - 0.6, startPos + (dx / cfStepPx()) * dirSign));
-      layoutCoverflow(false);
-    });
-    function cfEnd() {
-      if (startX === null) return;
-      var wasDrag = cfDrag;
-      startX = null; cfDrag = false;
-      cf.classList.remove("dragging");
-      if (wasDrag) {
-        state.cfPos = Math.round(Math.max(0, Math.min(cfList.length - 1, state.cfPos)));
-        layoutCoverflow(true);
-      }
-      // Plain clicks fall through to the item click handlers below.
-    }
-    cf.addEventListener("pointerup", cfEnd);
-    cf.addEventListener("pointercancel", cfEnd);
+    // No coverflow drag: drags anywhere (including on jackets) bubble to the
+    // scene drag-look. Jackets change via arrows, side clicks, wheel, keys.
     cf.querySelectorAll(".cf-item").forEach(function (item) {
       item.addEventListener("click", function () {
         var i = +item.dataset.cf;
@@ -656,6 +699,7 @@
     state.detail.qty = 1;
     $("sizeError").hidden = true;
     renderDetail();
+    syncCoverflowToDetail();
     $("detailOverlay").hidden = false;
     syncOverlayChrome();
     document.body.style.overflow = "hidden";
@@ -680,7 +724,7 @@
   }
   function renderDetail() {
     var p = detailProduct(); if (!p) return;
-    $("detailArt").innerHTML = art(p.kind, state.detail.color);
+    $("detailArt").innerHTML = visualHTML(p, state.detail.color, "detail");
     $("detailName").textContent = pName(p);
     $("detailRating").textContent = "★ " + fmtNum(String(p.rating).replace(".", state.lang === "ar" ? "٫" : ".")) + " (" + fmtNum(p.reviews) + " " + t("reviewsWord") + ")";
     $("detailPrice").innerHTML = fmtPrice(p.price) + (p.oldPrice ? '<span class="old">' + fmtPrice(p.oldPrice) + "</span>" : "");
@@ -713,6 +757,12 @@
     if (p.stock === "out") { addBtn.disabled = true; addBtn.textContent = t("soldOutBtn"); }
     else { addBtn.disabled = false; addBtn.textContent = t("addToCart"); }
   }
+  /* Keep the clothing coverflow centered on the product shown in the modal. */
+  function syncCoverflowToDetail() {
+    var p = detailProduct(); if (!p || p.cat !== "clothing") return;
+    var i = cfList.findIndex(function (x) { return x.id === p.id; });
+    if (i >= 0 && Math.round(state.cfPos) !== i) { state.cfPos = i; layoutCoverflow(false); }
+  }
   function detailStep(d) {
     var n = state.detail.list.length; if (!n) return;
     state.detail.index = (state.detail.index + d + n) % n;
@@ -722,6 +772,7 @@
     state.detail.qty = 1;
     $("sizeError").hidden = true;
     renderDetail();
+    syncCoverflowToDetail();
   }
   $("detailClose").addEventListener("click", closeDetail);
   $("detailOverlay").addEventListener("click", function (e) { if (e.target === $("detailOverlay")) closeDetail(); });
@@ -740,13 +791,13 @@
     artEl.addEventListener("pointerdown", function (e) { draggingArt = true; sx = e.clientX; artEl.setPointerCapture(e.pointerId); });
     artEl.addEventListener("pointermove", function (e) {
       if (!draggingArt) return;
-      var svg = artEl.querySelector("svg"); if (!svg) return;
+      var vis = artEl.querySelector(".ph-wrap") || artEl.querySelector("svg"); if (!vis) return;
       var r = Math.max(-26, Math.min(26, (e.clientX - sx) * 0.18));
-      svg.style.transform = "perspective(600px) rotateY(" + r + "deg)";
+      vis.style.transform = "perspective(600px) rotateY(" + r + "deg)";
     });
     function endArt() {
       draggingArt = false;
-      var svg = artEl.querySelector("svg"); if (svg) svg.style.transform = "";
+      var vis = artEl.querySelector(".ph-wrap") || artEl.querySelector("svg"); if (vis) vis.style.transform = "";
     }
     artEl.addEventListener("pointerup", endArt);
     artEl.addEventListener("pointercancel", endArt);
@@ -786,10 +837,10 @@
   function flyToCart() {
     if (reducedMotion) return;
     var artEl = $("detailArt"), cartBtn = $("cartBtn");
-    var svg = artEl.querySelector("svg"); if (!svg) return;
+    var vis = artEl.querySelector(".ph-wrap") || artEl.querySelector("svg"); if (!vis) return;
     var a = artEl.getBoundingClientRect(), b = cartBtn.getBoundingClientRect();
     var fly = document.createElement("div");
-    fly.className = "fly-item"; fly.innerHTML = svg.outerHTML;
+    fly.className = "fly-item"; fly.innerHTML = vis.outerHTML;
     fly.style.left = (a.left + a.width / 2) + "px"; fly.style.top = (a.top + a.height / 2) + "px";
     $("flyLayer").appendChild(fly);
     var x0 = a.left + a.width / 2, y0 = a.top + a.height / 2;
@@ -828,7 +879,7 @@
     $("cartFoot").style.display = empty ? "none" : "";
     wrap.innerHTML = state.cart.map(function (i, idx) {
       var p = byId(i.id); if (!p) return "";
-      return '<div class="cart-item"><div class="cart-thumb">' + art(p.kind, i.color) + "</div>" +
+      return '<div class="cart-item"><div class="cart-thumb">' + visualHTML(p, i.color, "thumb") + "</div>" +
         '<div class="cart-info"><p class="ci-name">' + pName(p) + '</p>' +
         '<p class="ci-meta">' + colorName(i.color) + " · " + sizeLabel(i.size) + "</p>" +
         '<p class="ci-price">' + fmtPrice(p.price * i.qty) + "</p></div>" +
@@ -873,7 +924,7 @@
     box.hidden = state.cart.length === 0 || picks.length === 0;
     row.innerHTML = picks.map(function (p) {
       return '<button class="suggest-card" type="button" data-suggest="' + p.id + '">' +
-        '<span class="cart-thumb">' + art(p.kind, p.colors[0]) + "</span>" +
+        '<span class="cart-thumb">' + visualHTML(p, p.colors[0], "thumb") + "</span>" +
         '<span class="ci-name">' + pName(p) + '</span><span class="ci-price">' + fmtPrice(p.price) + "</span></button>";
     }).join("");
     row.querySelectorAll("[data-suggest]").forEach(function (b) {
@@ -888,7 +939,7 @@
     $("wishlistEmpty").hidden = state.wishlist.length > 0;
     wrap.innerHTML = state.wishlist.map(function (id) {
       var p = byId(id); if (!p) return "";
-      return '<div class="cart-item"><div class="cart-thumb">' + art(p.kind, p.colors[0]) + "</div>" +
+      return '<div class="cart-item"><div class="cart-thumb">' + visualHTML(p, p.colors[0], "thumb") + "</div>" +
         '<div class="cart-info"><p class="ci-name">' + pName(p) + '</p>' +
         '<p class="ci-meta">' + colorName(p.colors[0]) + "</p>" +
         '<p class="ci-price">' + fmtPrice(p.price) + "</p></div>" +
@@ -960,10 +1011,14 @@
   $("checkoutClose").addEventListener("click", closeCheckout);
   $("checkoutOverlay").addEventListener("click", function (e) { if (e.target === $("checkoutOverlay")) closeCheckout(); });
 
+  function normalizePhone(v) {
+    return v.replace(/[٠-٩]/g, function (ch) { return "٠١٢٣٤٥٦٧٨٩".indexOf(ch); })
+      .replace(/[\s-]/g, "").replace(/^\+966/, "0").replace(/^966/, "0");
+  }
   function validateField(which) {
     if (which === "name") return setErr("coName", "errName", $("coName").value.trim().length < 3, t("errName"));
     if (which === "phone") {
-      var phone = $("coPhone").value.replace(/[\s-]/g, "").replace(/^\+966/, "0").replace(/^966/, "0");
+      var phone = normalizePhone($("coPhone").value);
       return setErr("coPhone", "errPhone", !/^05\d{8}$/.test(phone), t("errPhone"));
     }
     if (which === "city") return setErr("coCity", "errCity", !$("coCity").value, t("errCity"));
@@ -984,7 +1039,7 @@
   $("checkoutForm").addEventListener("submit", function (e) {
     e.preventDefault();
     var name = $("coName").value.trim();
-    var phone = $("coPhone").value.replace(/[\s-]/g, "").replace(/^\+966/, "0").replace(/^966/, "0");
+    var phone = normalizePhone($("coPhone").value);
     var city = $("coCity").value;
     var addr = $("coAddress").value.trim();
     var ok = true;
@@ -1072,8 +1127,8 @@
     $("searchResults").innerHTML = list.map(function (p) {
       var cat = CATS.find(function (c) { return c.id === p.cat; }) || {};
       var stockCls = p.stock === "low" ? "low" : p.stock === "out" ? "out" : "";
-      return '<button class="search-item" type="button" data-result="' + p.id + '"><span class="cart-thumb">' + art(p.kind, p.colors[0]) + "</span>" +
-        '<span class="si-info"><span class="ci-name">' + pName(p) + '</span><span class="ci-meta">' +
+      return '<button class="search-item" type="button" data-result="' + p.id + '"><span class="cart-thumb">' + visualHTML(p, p.colors[0], "thumb") + "</span>" +
+        '<span class="si-info"><span class="si-name">' + pName(p) + '</span><span class="si-meta">' +
         (state.lang === "ar" ? cat.ar : cat.en) +
         " · ★ " + fmtNum(String(p.rating).replace(".", state.lang === "ar" ? "٫" : ".")) +
         " (" + fmtNum(p.reviews) + ')</span></span>' +
@@ -1137,6 +1192,7 @@
     });
     $("langBtn").textContent = state.lang === "ar" ? "EN" : "عربي";
     $("searchInput").placeholder = t("searchPlaceholder");
+    $("coPhone").placeholder = state.lang === "ar" ? "٠٥xxxxxxxx" : "05xxxxxxxx";
     $("searchBtn").setAttribute("aria-label", t("searchLabel"));
     $("cartBtn").setAttribute("aria-label", t("cartLabel"));
     $("wishlistBtn").setAttribute("aria-label", t("wishlistLabel"));
@@ -1159,25 +1215,30 @@
   /* ---------------- Init ---------------- */
   $("loaderLogo").innerHTML = logoSVG();
   $("headerLogo").innerHTML = logoSVG();
-  $("propA").innerHTML = art("backpack", "orange");
-  $("propB").innerHTML = art("sneaker", "royal");
+  $("propA").innerHTML = visualHTML(byId("b02"), "orange", "thumb");
+  $("propB").innerHTML = visualHTML(byId("s08"), "royal", "thumb");
   layoutRoom();
   setCamToStation("overview");
-  cam.x = 900; cam.z = -900; cam.yaw = -162; applyCam();
+  // Intro: start slightly off the overview station and glide in.
+  cam.x -= 130; cam.z += 130; cam.yaw = 154; applyCam();
   applyI18n();
+  window.__atlasInitDone = true;
 
   (function loader() {
     var bar = $("loaderBar"), p = 0;
     var iv = setInterval(function () {
       p = Math.min(100, p + 8 + Math.random() * 14);
-      bar.style.width = p + "%";
+      if (bar) bar.style.width = p + "%";
       if (p >= 100) {
         clearInterval(iv);
         setTimeout(function () {
-          $("loader").classList.add("done");
+          if (window.__atlasDismissLoader) window.__atlasDismissLoader(false);
+          else {
+            var l = $("loader");
+            if (l) { l.classList.add("done"); setTimeout(function () { l.remove(); }, 600); }
+          }
           if (!reducedMotion) walkTo("overview");
           else settleView();
-          setTimeout(function () { $("loader").remove(); }, 600);
         }, 160);
       }
     }, reducedMotion ? 30 : 85);

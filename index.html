@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>أطلس ATLAS — متجر شتاء ٢٠٢٦ ثلاثي الأبعاد</title>
 <meta name="description" content="متجر أطلس التفاعلي: ادخل غرفة عرض ثلاثية الأبعاد، لف بين جدران الملابس والكابات والشنط والأحذية، وجرّب تجربة تسوق كاملة.">
-<link rel="stylesheet" href="styles.css">
+<link rel="preconnect" href="https://images.pexels.com">
+<link rel="preconnect" href="https://images.unsplash.com">
+<link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body>
 
@@ -16,8 +18,36 @@
     <div class="loader-name">ATLAS</div>
     <div class="loader-line"><span id="loaderBar"></span></div>
     <div class="loader-caption" data-i18n="loading">بنجهز المتجر…</div>
+    <div class="loader-retry" id="loaderRetry" hidden>
+      <p>التحميل أخد وقت أطول من المعتاد. حدّث الصفحة عشان تكمل. · Loading is taking longer than usual — please refresh.</p>
+      <button type="button" onclick="location.reload()">تحديث الصفحة · Refresh</button>
+    </div>
   </div>
 </div>
+<script>
+/* Loader failsafe: never hang forever. If the app has not finished init
+   within 4s (or a script error occurs first), dismiss the loader with a
+   visible retry note instead of leaving a blank white screen. */
+(function () {
+  function dismiss(withRetry) {
+    var l = document.getElementById("loader");
+    if (!l || l.classList.contains("done")) return;
+    if (withRetry && !window.__atlasInitDone) {
+      var r = document.getElementById("loaderRetry");
+      if (r) r.hidden = false;
+      var c = l.querySelector(".loader-caption");
+      if (c) c.textContent = "بنجهز المتجر…";
+      return;
+    }
+    if (window.__atlasLoaderTimer) clearTimeout(window.__atlasLoaderTimer);
+    l.classList.add("done");
+    setTimeout(function () { if (l.parentNode) l.remove(); }, 600);
+  }
+  window.__atlasDismissLoader = dismiss;
+  window.__atlasLoaderTimer = setTimeout(function () { dismiss(true); }, 4000);
+  window.addEventListener("error", function () { dismiss(true); });
+})();
+</script>
 
 <!-- Header -->
 <header class="site-header">
@@ -58,8 +88,8 @@
       <div class="pillar p-nw" aria-hidden="true"></div>
       <div class="pillar p-se" aria-hidden="true"></div>
       <div class="pillar p-sw" aria-hidden="true"></div>
-      <div class="prop prop-a" aria-hidden="true"><div class="prop-top"></div><div class="prop-face" id="propA"></div></div>
-      <div class="prop prop-b" aria-hidden="true"><div class="prop-top"></div><div class="prop-face" id="propB"></div></div>
+      <div class="prop prop-a" aria-hidden="true"><div class="prop-card" id="propA"></div><div class="prop-top"></div><div class="prop-face"></div></div>
+      <div class="prop prop-b" aria-hidden="true"><div class="prop-card" id="propB"></div><div class="prop-top"></div><div class="prop-face"></div></div>
       <div class="bench" aria-hidden="true"><div class="bench-top"></div><div class="bench-face"></div></div>
     </div>
     <div class="scene-vignette" aria-hidden="true"></div>
@@ -134,11 +164,11 @@
     <button class="sheet-close" id="detailClose" type="button" aria-label="إغلاق">×</button>
     <div class="detail-visual">
       <div class="detail-art" id="detailArt"></div>
-      <button class="detail-nav prev" id="detailPrev" type="button" aria-label="السابق">‹</button>
-      <button class="detail-nav next" id="detailNext" type="button" aria-label="التالي">›</button>
       <span class="detail-counter" id="detailCounter"></span>
       <button class="heart-btn" id="detailHeart" type="button" aria-label="المفضلة"></button>
     </div>
+    <button class="detail-nav prev" id="detailPrev" type="button" aria-label="السابق">‹</button>
+    <button class="detail-nav next" id="detailNext" type="button" aria-label="التالي">›</button>
     <div class="detail-body">
       <div class="detail-head">
         <h2 id="detailName"></h2>
@@ -309,7 +339,7 @@
 <div class="confetti-wrap" id="confettiWrap" aria-hidden="true"></div>
 <div class="fly-layer" id="flyLayer" aria-hidden="true"></div>
 
-<script src="data.js"></script>
-<script src="app.js"></script>
+<script src="data.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>
