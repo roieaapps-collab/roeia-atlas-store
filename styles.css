@@ -160,16 +160,16 @@ img,svg{display:block}
   width:calc(var(--half) * 2 + 800px);height:calc(var(--half) * 2 + 800px);
   transform:translateY(calc(var(--wall-h) / 2)) rotateX(90deg);
   background:
-    radial-gradient(46% 46% at 50% 50%, rgba(20,24,32,.045), rgba(20,24,32,0) 72%),
     repeating-linear-gradient(90deg, rgba(20,24,32,.05) 0 2px, transparent 2px 180px),
     repeating-linear-gradient(0deg, rgba(20,24,32,.04) 0 2px, transparent 2px 180px),
     linear-gradient(160deg,#E7E9ED,#F2F3F5 60%,#E4E6EB);
   display:flex;align-items:center;justify-content:center;
 }
 .floor-logo{
-  width:560px;height:373px;color:rgba(20,20,20,.045);transform:rotate(180deg);
+  width:560px;height:373px;color:rgba(20,20,20,.04);transform:rotate(180deg);
 }
-.floor-logo .lm-pupil{fill:rgba(199,91,43,.05)}
+/* Floor inlay stays monochrome — orange pupils read as stray decals. */
+.floor-logo .lm-pupil{fill:rgba(20,20,20,.05)}
 .ceiling{
   position:absolute;left:calc(var(--half) * -1 - 400px);top:calc(var(--half) * -1 - 400px);
   width:calc(var(--half) * 2 + 800px);height:calc(var(--half) * 2 + 800px);
@@ -198,10 +198,10 @@ img,svg{display:block}
 .prop::after,.bench::after{
   content:"";position:absolute;left:50%;top:100%;width:300px;height:190px;
   margin-left:-150px;margin-top:-95px;
-  transform:rotateX(90deg);
-  background:radial-gradient(50% 50% at 50% 50%,rgba(20,24,32,.30),rgba(20,24,32,0) 70%);
+  transform:translateZ(-60px) rotateX(90deg);
+  background:radial-gradient(50% 50% at 50% 50%,rgba(20,24,32,.34) 0 36%,rgba(20,24,32,.16) 58%,rgba(20,24,32,0) 72%);
 }
-.bench::after{width:540px;height:250px;margin-left:-270px;margin-top:-125px}
+.bench::after{top:130px;width:500px;height:230px;margin-left:-250px;margin-top:-115px;transform:translateZ(-75px) rotateX(90deg)}
 /* Pedestal box: front face + top surface hinged exactly at the face top;
    the product card stands on the top surface, set back from the front edge. */
 .prop-face{
@@ -232,18 +232,33 @@ img,svg{display:block}
 .prop-card .ph-fallback{padding:14px}
 .prop-card svg{width:100%;height:100%;filter:drop-shadow(0 12px 12px rgba(20,24,32,.22))}
 .bench{position:absolute;transform-style:preserve-3d;transform:translate3d(-60px,calc(var(--wall-h) / 2 - 130px),-260px) rotateY(149deg)}
-.bench-face{width:420px;height:130px;background:linear-gradient(165deg,#EFE7D8,#DFCFAE);box-shadow:inset 0 0 0 1px rgba(120,85,45,.2)}
+/* Seat box (72) on four legs (58): total 130, feet land exactly on the
+   floor plane, so the bench reads as furniture, not a floating block. */
+.bench-face{width:420px;height:72px;background:linear-gradient(165deg,#EFE7D8,#DFCFAE 78%,#C9B183);box-shadow:inset 0 0 0 1px rgba(120,85,45,.2),inset 0 -10px 14px -8px rgba(120,85,45,.45)}
 .bench-top{position:absolute;left:0;top:-150px;width:420px;height:150px;transform-origin:bottom center;transform:rotateX(90deg);background:linear-gradient(160deg,#F6EEDC,#E7D9BC)}
 .bench-side-l,.bench-side-r{
-  position:absolute;top:0;width:150px;height:130px;background:linear-gradient(165deg,#E7DCC6,#D3BF9C);
+  position:absolute;top:0;width:150px;height:72px;background:linear-gradient(165deg,#E7DCC6,#D3BF9C);
   box-shadow:inset 0 0 0 1px rgba(120,85,45,.2);
 }
 .bench-side-l{left:0;transform-origin:left center;transform:rotateY(90deg)}
 .bench-side-r{left:270px;transform-origin:right center;transform:rotateY(-90deg)}
 .bench-back{
-  position:absolute;left:0;top:0;width:420px;height:130px;background:linear-gradient(165deg,#E7DCC6,#CDB990);
+  position:absolute;left:0;top:0;width:420px;height:72px;background:linear-gradient(165deg,#E7DCC6,#CDB990);
   box-shadow:inset 0 0 0 1px rgba(120,85,45,.2);transform:translateZ(-150px);
 }
+.bench-leg{
+  position:absolute;top:72px;width:30px;height:58px;transform-style:preserve-3d;
+  background:linear-gradient(165deg,#D9C69E,#B99B6B);box-shadow:inset 0 0 0 1px rgba(120,85,45,.28);
+}
+.bench-leg-side{
+  position:absolute;left:0;top:0;width:30px;height:58px;display:block;
+  transform-origin:left center;transform:rotateY(90deg);
+  background:linear-gradient(165deg,#CDB586,#A98A5C);box-shadow:inset 0 0 0 1px rgba(120,85,45,.28);
+}
+.bench-leg-fl{left:26px}
+.bench-leg-fr{left:364px}
+.bench-leg-bl{left:26px;transform:translateZ(-120px)}
+.bench-leg-br{left:364px;transform:translateZ(-120px)}
 .scene-vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(90% 90% at 50% 46%,transparent 62%,rgba(20,24,32,.14))}
 .scene-fade{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .3s var(--ease)}
 .scene-fade.on{opacity:.85}

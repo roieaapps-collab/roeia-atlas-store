@@ -95,7 +95,7 @@
   var renderer = null, scene = null, camera = null, pmrem = null;
   var modelRoot = null, materials = [];
   var rafId = 0, interacted = false;
-  var pendingProduct = null, pendingColor = null, loadToken = 0;
+  var pendingProduct = null, pendingColor = null, loadToken = 0, repushPending = false;
   var lc = { rendererAlive: false, modelLoaded: false, visible: false, contextLost: false, wantVisible: false, productId: null };
   var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -131,61 +131,199 @@
     }
   }
 
-  function hexToHSL(hex) {
-    var n = parseInt(hex.slice(1), 16);
-    var r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
-    var max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
-    var h = 0, s = 0;
-    if (max !== min) {
-      var d = max - min;
-      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-      if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
-      else if (max === g) h = ((b - r) / d + 2) * 60;
+  /* COLOR-MATH-BEGIN */
+  // Pure recolor math (unit-tested in node). The scene lights the model
+  // with a 2.2 key light + room environment through ACES tonemapping
+  // (three.js ACES input scale = exposure/0.6), so an albedo equal to the
+  // swatch renders brighter and paler than the swatch (burnt orange read
+  // as tan, forest as mint, burgundy as pink, black as gray). Instead of
+  // hand-tuned multipliers, solveAlbedo() numerically inverts a render
+  // model of that pipeline: it finds the linear albedo whose RENDERED
+  // sRGB color equals the swatch, then the shader uniforms map the
+  // model's measured native texture color onto that albedo.
+  var SCENE_LIGHT = 1.75;   // avg irradiance: key 2.2 x NdotL + room env
+  var ACES_GAIN = 1.05 / 0.6; // three.js ACESFilmic input scale at exposure 1.05
+  // Per-model residual corrections (multipliers on satMul/valMul for hue
+  // mode; val scales the recolor target), keyed by model file base name.
+  var MODEL_CORRECTIONS = {
+    "jacket-puffer": { sat: 1.00, val: 0.96 },
+    "jacket-ski": { sat: 1.03, val: 0.97 },
+    "jacket-coat": { sat: 1.03, val: 0.97 },
+    "cap-baseball": { sat: 1.05, val: 0.97 },
+    "cap-beanie": { sat: 1.04, val: 0.95 },
+    "cap-pom": { sat: 1.04, val: 0.96 },
+    "bag-duffel": { sat: 1.02, val: 0.96 },
+    "bag-handbag": { sat: 1.04, val: 0.97 },
+    "shoe-sneaker": { sat: 1.02, val: 0.98 }
+  };
+  function srgbToLin(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+  function linToSrgb(c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; }
+  function rgbToHsv(r, g, b) {
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, h = 0;
+    if (d > 0) {
+      if (mx === r) h = ((g - b) / d + (g < b ? 6 : 0)) * 60;
+      else if (mx === g) h = ((b - r) / d + 2) * 60;
       else h = ((r - g) / d + 4) * 60;
     }
-    return { h: h, s: s, l: l, r: r, g: g, b: b };
+    return { h: h, s: mx === 0 ? 0 : d / mx, v: mx };
+  }
+  function hsvToRgb(h, s, v) {
+    var c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c, r, g, b;
+    if (h < 60) { r = c; g = x; b = 0; } else if (h < 120) { r = x; g = c; b = 0; }
+    else if (h < 180) { r = 0; g = c; b = x; } else if (h < 240) { r = 0; g = x; b = c; }
+    else if (h < 300) { r = x; g = 0; b = c; } else { r = c; g = 0; b = x; }
+    return [r + m, g + m, b + m];
+  }
+  function hexToSrgbHSV(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    return rgbToHsv(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+  }
+  function hexToLinHSV(hex) {
+    var n = parseInt(hex.slice(1), 16);
+    var r = srgbToLin(((n >> 16) & 255) / 255), g = srgbToLin(((n >> 8) & 255) / 255), b = srgbToLin((n & 255) / 255);
+    var hsv = rgbToHsv(r, g, b);
+    return { h: hsv.h, s: hsv.s, v: hsv.v, r: r, g: g, b: b };
+  }
+  function angDiff(a, b) { var d = ((a - b) % 360 + 360) % 360; return d > 180 ? d - 360 : d; }
+  function clampNum(x, lo, hi) { return Math.max(lo, Math.min(hi, x)); }
+  function acesCurve(x) { return clampNum((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0, 1); }
+  // Render model: linear albedo -> rendered sRGB HSV under the viewer scene.
+  function renderHsv(albedoLinRgb) {
+    var rgb = albedoLinRgb.map(function (c) { return linToSrgb(acesCurve(c * SCENE_LIGHT * ACES_GAIN)); });
+    return rgbToHsv(rgb[0], rgb[1], rgb[2]);
+  }
+  // Find the linear albedo HSV whose rendered color equals the swatch.
+  function solveAlbedo(targetHex) {
+    var t = hexToSrgbHSV(targetHex);
+    var lin = hexToLinHSV(targetHex);
+    var h = lin.h, s = lin.s, v = lin.v;
+    for (var i = 0; i < 28; i++) {
+      var r = renderHsv(hsvToRgb(h, s, v));
+      var dh = angDiff(t.h, r.h), ds = t.s - r.s, dv = t.v - r.v;
+      if (Math.abs(ds) < 0.002 && Math.abs(dv) < 0.002 && (t.s < 0.05 || Math.abs(dh) < 0.4)) break;
+      if (t.s >= 0.05) h = ((h + dh * 0.75) % 360 + 360) % 360;
+      s = clampNum(s + ds * 0.75, 0, 1);
+      v = clampNum(v * Math.pow(Math.max(t.v, 0.01) / Math.max(r.v, 0.01), 0.65), 0.0005, 1.6);
+    }
+    return { h: h, s: s, v: v, rgb: hsvToRgb(h, s, v) };
+  }
+  // native: {h,s,v,lum} measured from the model's texture (linear space);
+  // h may be null when the texture has too few saturated pixels.
+  // Returns shader uniforms: {mode, hueShift(turns), satMul, valMul,
+  // target:[r,g,b] linear albedo, natLum}.
+  function computeRecolor(native, targetHex, tintMode, modelKey, isNative, fallbackHue) {
+    var corr = MODEL_CORRECTIONS[modelKey] || { sat: 1, val: 1 };
+    var out = { mode: 0, hueShift: 0, satMul: 1, valMul: 1, target: [1, 1, 1], natLum: Math.max(native.lum || 0.05, 0.015) };
+    if (isNative) return out;
+    var alb = solveAlbedo(targetHex);
+    var tSrgb = hexToSrgbHSV(targetHex);
+    if (tintMode === "hue") {
+      out.mode = 1;
+      var natH = (typeof native.h === "number") ? native.h : (typeof fallbackHue === "number" ? fallbackHue : alb.h);
+      out.hueShift = angDiff(alb.h, natH) / 360;
+      if (tSrgb.s < 0.12) { // near-neutral target (white/grey/black): kill hue, match value
+        out.satMul = 0.10;
+        out.valMul = clampNum((alb.v * corr.val) / Math.max(native.v, 0.05), 0.02, 3.2);
+      } else {
+        out.satMul = clampNum((alb.s * corr.sat) / Math.max(native.s, 0.25), 0.10, 2.8);
+        out.valMul = clampNum((alb.v * corr.val) / Math.max(native.v, 0.05), 0.02, 3.2);
+      }
+    } else { // recolor: rebuild from luminance shade around the texture average
+      out.mode = 2;
+      out.target = [alb.rgb[0] * corr.val, alb.rgb[1] * corr.val, alb.rgb[2] * corr.val];
+    }
+    return out;
+  }
+  /* COLOR-MATH-END */
+
+  // Average HSV + luminance of the model's own texture (saturated pixels,
+  // LINEAR space — the shader's HSV runs on linear texels), measured from
+  // the decoded texture image at load time, before any shader compiles.
+  function measureNativeHSV(mat) {
+    try {
+      var img = mat.map && mat.map.image;
+      if (!img) return { h: null, s: 0.9, v: 0.4, lum: 0.05 };
+      var c = document.createElement("canvas"); c.width = 64; c.height = 64;
+      var ctx = c.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, 64, 64);
+      var d = ctx.getImageData(0, 0, 64, 64).data;
+      var ss = 0, sv = 0, n = 0, hx = 0, hy = 0, lum = 0, an = 0;
+      for (var i = 0; i < d.length; i += 4) {
+        var r = srgbToLin(d[i] / 255), g = srgbToLin(d[i + 1] / 255), b = srgbToLin(d[i + 2] / 255);
+        lum += 0.299 * r + 0.587 * g + 0.114 * b; an++;
+        var hsv = rgbToHsv(r, g, b);
+        if (hsv.s > 0.18) {
+          ss += hsv.s; sv += hsv.v; n++;
+          var rad = hsv.h * Math.PI / 180;
+          hx += Math.cos(rad); hy += Math.sin(rad);
+        }
+      }
+      var avgLum = an ? lum / an : 0.05;
+      if (n > 40) {
+        var h = Math.atan2(hy, hx) * 180 / Math.PI;
+        return { h: (h + 360) % 360, s: ss / n, v: sv / n, lum: avgLum };
+      }
+      return { h: null, s: 0.9, v: 0.4, lum: avgLum };
+    } catch (e) { return { h: null, s: 0.9, v: 0.4, lum: 0.05 }; }
   }
 
-  /* Recolor shader: mode "hue" rotates the hue of saturated texels toward the
-     target (neutrals like white soles/laces barely move); mode "recolor"
-     rebuilds color from luminance x target (for near-black leathers). */
+  /* Recolor shader: mode 1 rotates hue and rescales saturation/value of
+     saturated texels (neutrals like white soles barely move); mode 2
+     rebuilds color as target x luminance-shade centered on the texture's
+     own average luminance (dark leathers keep their shading, blacks stay
+     black, brights do not wash to cream). Uniform values are computed by
+     applyColor BEFORE the shader compiles and stored on
+     mat.userData.pendingUniforms; onBeforeCompile pushes them the moment
+     the shader exists — writing uniforms only after compile was the bug
+     that dropped the initial color on every open and product switch. */
+  function pushUniforms(mat) {
+    var sh = mat.userData.shader, u = mat.userData.pendingUniforms;
+    if (!sh || !u) return;
+    sh.uniforms.uMode.value = u.mode;
+    sh.uniforms.uHueShift.value = u.hueShift;
+    sh.uniforms.uSatMul.value = u.satMul;
+    sh.uniforms.uValMul.value = u.valMul;
+    sh.uniforms.uNatLum.value = u.natLum;
+    sh.uniforms.uTarget.value.setRGB(u.target[0], u.target[1], u.target[2]);
+  }
   function applyTintShader(mat) {
     mat.onBeforeCompile = function (shader) {
       shader.uniforms.uHueShift = { value: 0 };
       shader.uniforms.uSatMul = { value: 1 };
       shader.uniforms.uValMul = { value: 1 };
       shader.uniforms.uTarget = { value: new THREE.Color(1, 1, 1) };
+      shader.uniforms.uNatLum = { value: 0.05 };
       shader.uniforms.uMode = { value: 0 }; // 0 = native, 1 = hue, 2 = recolor
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform float uHueShift; uniform float uSatMul; uniform float uValMul; uniform vec3 uTarget; uniform float uMode;\nvec3 rgb2hsv(vec3 c){vec4 K=vec4(0.,-1./3.,2./3.,-1.);vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g));vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r));float d=q.x-min(q.w,q.y);float e=1e-10;return vec3(abs(q.z+(q.w-q.y)/(6.*d+e)),d/(q.x+e),q.x);}\nvec3 hsv2rgb(vec3 c){vec4 K=vec4(1.,2./3.,1./3.,3.);vec3 p=abs(fract(c.xxx+K.xyz)*6.-K.www);return c.z*mix(K.xxx,clamp(p-K.xxx,0.,1.),c.y);}")
-        .replace("#include <map_fragment>", "#include <map_fragment>\nif(uMode>0.5&&uMode<1.5){vec3 hsv=rgb2hsv(diffuseColor.rgb);hsv.x=fract(hsv.x+uHueShift);hsv.y=clamp(hsv.y*uSatMul,0.,1.);hsv.z=clamp(hsv.z*uValMul,0.,1.);diffuseColor.rgb=hsv2rgb(hsv);}else if(uMode>1.5){float lum=dot(diffuseColor.rgb,vec3(.299,.587,.114));float lifted=.32+pow(lum,.5)*1.08;diffuseColor.rgb=mix(diffuseColor.rgb,uTarget*lifted,.9);}");
+        .replace("#include <common>", "#include <common>\nuniform float uHueShift; uniform float uSatMul; uniform float uValMul; uniform vec3 uTarget; uniform float uNatLum; uniform float uMode;\nvec3 rgb2hsv(vec3 c){vec4 K=vec4(0.,-1./3.,2./3.,-1.);vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g));vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r));float d=q.x-min(q.w,q.y);float e=1e-10;return vec3(abs(q.z+(q.w-q.y)/(6.*d+e)),d/(q.x+e),q.x);}\nvec3 hsv2rgb(vec3 c){vec4 K=vec4(1.,2./3.,1./3.,3.);vec3 p=abs(fract(c.xxx+K.xyz)*6.-K.www);return c.z*mix(K.xxx,clamp(p-K.xxx,0.,1.),c.y);}")
+        .replace("#include <map_fragment>", "#include <map_fragment>\nif(uMode>0.5&&uMode<1.5){vec3 hsv=rgb2hsv(diffuseColor.rgb);hsv.x=fract(hsv.x+uHueShift);hsv.y=clamp(hsv.y*uSatMul,0.,1.);hsv.z=clamp(hsv.z*uValMul,0.,1.);diffuseColor.rgb=hsv2rgb(hsv);}else if(uMode>1.5){float lum=dot(diffuseColor.rgb,vec3(.299,.587,.114));float shade=clamp(pow(lum/max(uNatLum,.015),.7),.22,1.9);diffuseColor.rgb=mix(diffuseColor.rgb,uTarget*shade,.97);}");
       mat.userData.shader = shader;
+      pushUniforms(mat); // apply the color chosen before compile (initial open)
     };
     mat.customProgramCacheKey = function () { return "roeia-recolor"; };
   }
 
+  function modelKeyOf(p) {
+    var m = /models\/([a-z0-9-]+)\.gltf/.exec(p.model || "");
+    return m ? m[1] : "";
+  }
+
+  // Computes the selected color's uniforms for every material and stores
+  // them as pendingUniforms (pushed immediately when the shader exists, and
+  // by onBeforeCompile when it compiles later). Called on loadOk, on every
+  // product switch/reopen (via the lifecycle setColor effect), and on every
+  // swatch click — so the model always shows the currently selected color.
   function applyColor(colorId) {
-    if (!modelRoot || !pendingProduct) return;
+    if (!pendingProduct || !colorId) return;
     var p = pendingProduct;
     var colors = window.ROEIA_COLORS || {};
     var hex = colors[colorId] ? colors[colorId][0] : "#999999";
-    var target = hexToHSL(hex);
-    var native = colorId === (p.modelNative || p.colors[0]);
+    var isNative = colorId === (p.modelNative || p.colors[0]);
+    var key = modelKeyOf(p);
     materials.forEach(function (mat) {
-      var sh = mat.userData.shader;
-      if (!sh) return;
-      if (native) { sh.uniforms.uMode.value = 0; return; }
-      if (p.tintMode === "hue") {
-        var dh = ((target.h - (p.modelHue || 0)) % 360 + 360) % 360;
-        if (dh > 180) dh -= 360;
-        sh.uniforms.uMode.value = 1;
-        sh.uniforms.uHueShift.value = dh / 360;
-        sh.uniforms.uSatMul.value = target.s < 0.12 ? 0.18 : Math.max(0.55, Math.min(1.25, target.s / 0.75));
-        sh.uniforms.uValMul.value = target.l > 0.8 ? 1.45 : (target.l < 0.12 ? 0.4 : 1.0);
-      } else {
-        sh.uniforms.uMode.value = 2;
-        sh.uniforms.uTarget.value.setRGB(target.r, target.g, target.b);
-      }
+      var nat = mat.userData.nativeHSV || { h: null, s: 0.9, v: 0.4, lum: 0.05 };
+      mat.userData.pendingUniforms = computeRecolor(nat, hex, p.tintMode, key, isNative, p.modelHue);
+      pushUniforms(mat);
     });
   }
 
@@ -234,6 +372,7 @@
     }
     updateCamera();
     renderer.render(scene, camera);
+    if (repushPending) { repushPending = false; materials.forEach(pushUniforms); }
   }
 
   function startLoop() {
@@ -375,6 +514,7 @@
           o.castShadow = true; o.receiveShadow = false;
           (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) {
             applyTintShader(m);
+            m.userData.nativeHSV = measureNativeHSV(m);
             m.envMapIntensity = 0.9;
             materials.push(m);
           });
@@ -418,7 +558,7 @@
           if (loadingEl) loadingEl.hidden = true;
           if (canvas) canvas.style.opacity = "1";
           break;
-        case "setColor": applyColor(pendingColor); break;
+        case "setColor": applyColor(pendingColor); repushPending = true; break;
         case "warn": break; // call sites log the concrete error
       }
     });

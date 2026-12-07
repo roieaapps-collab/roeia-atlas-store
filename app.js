@@ -714,15 +714,18 @@
     var active = state.wishlist.indexOf(p.id) >= 0;
     return '<button class="heart-mini' + (active ? " active" : "") + '" type="button" data-heart="' + p.id + '" aria-label="' + t("wishlistLabel") + '">' + heartSVG() + "</button>";
   }
-  /* ---------------- Real product photos (SVG art stays as fallback) ---------------- */
+  /* ---------------- Product visuals: model renders on tiles, stock photo
+     only as the modal's under-3D fallback (SVG art behind both) ---------------- */
   function photoURL(base, w) {
     if (!base) return "";
+    if (base.indexOf("thumbs/") === 0) return base; // local model render, no CDN params
     if (base.indexOf("unsplash") >= 0) return base + "?auto=format&fit=crop&w=" + w + "&h=" + w + "&q=70";
     return base + "?auto=compress&cs=tinysrgb&w=" + w + "&h=" + w + "&fit=crop";
   }
-  function photoBaseFor(p, colorId) {
+  /* Stock-photo base for the modal fallback only (never used on tiles). */
+  function stockBaseFor(p, colorId) {
     if (p.photoColors && p.photoColors[colorId]) return p.photoColors[colorId];
-    return p.photo || "";
+    return p.photoFallback || p.photo || "";
   }
   /* Color treatment when the selected variant has no photo of its own:
      a soft-light overlay in the variant color + a matching filter shift. */
@@ -741,27 +744,36 @@
     return "saturate(1.08)";
   }
   function visualHTML(p, colorId, mode) {
-    var base = photoBaseFor(p, colorId);
+    /* Tiles/coverflow/thumbs show ONLY the model render (p.photo, already
+       in the default color — no tint/filter/pos treatment). The modal
+       ("detail") keeps the stock photo underneath the 3D layer with its
+       full tint treatment, visible only until the model renders or if
+       WebGL fails. A missing render falls back to the stock photo. */
+    var detail = mode === "detail";
+    var base = detail ? stockBaseFor(p, colorId) : (p.photo || "");
     var svg = art(p.kind, colorId);
     if (!base) return svg;
     var w = mode === "thumb" ? 400 : 700;
-    var tint = tintFor(p, colorId);
+    var tint = detail ? tintFor(p, colorId) : null;
     /* Products whose base photo sits far from the default variant color get
-       a stronger tint overlay so the tile reads the right color. */
+       a stronger tint overlay so the fallback reads the right color. */
     var tintStrong = tint && tint === p.photoTint && p.photoTintStrong;
-    var loadAttrs = mode === "detail" ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
+    var loadAttrs = detail ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
     var styleParts = [];
-    if (p.photoPos) styleParts.push("object-position:" + p.photoPos);
+    if (detail && p.photoPos) styleParts.push("object-position:" + p.photoPos);
     if (tint) {
       /* photoFilter overrides the generic tint filter for bases whose own
          saturation/hue sit too far from the default variant color. */
       var filter = tint === p.photoTint && p.photoFilter ? p.photoFilter : tintFilter(tint);
       styleParts.push("filter:" + filter);
     }
+    var fbAttrs = (!detail && p.photoFallback)
+      ? ' data-fb="' + photoURL(p.photoFallback, w) + '" onerror="if(this.dataset.fb){this.src=this.dataset.fb;this.removeAttribute(\'data-fb\')}else{this.classList.add(\'ph-failed\')}"'
+      : ' onerror="this.classList.add(\'ph-failed\')"';
     return '<span class="ph-wrap"><span class="ph-fallback">' + svg + "</span>" +
       '<img class="ph-img" src="' + photoURL(base, w) + '" alt="" ' + loadAttrs + ' decoding="async" draggable="false"' +
       (styleParts.length ? ' style="' + styleParts.join(";") + '"' : "") +
-      ' onerror="this.classList.add(\'ph-failed\')">' +
+      fbAttrs + ">" +
       (tint ? '<span class="ph-tint" style="background:' + colorHex(tint) + (tintStrong ? ";opacity:.85" : "") + '"></span>' : "") +
       "</span>";
   }
