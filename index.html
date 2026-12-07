@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>أطلس ATLAS — متجر شتاء ٢٠٢٦ ثلاثي الأبعاد</title>
+<meta name="description" content="متجر أطلس التفاعلي: ادخل غرفة عرض ثلاثية الأبعاد، لف بين جدران الملابس والكابات والشنط والأحذية، وجرّب تجربة تسوق كاملة.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Intro loader -->
+<div id="loader" class="loader" aria-hidden="true">
+  <div class="loader-inner">
+    <div class="logo-mark" id="loaderLogo"></div>
+    <div class="loader-name">ATLAS</div>
+    <div class="loader-line"><span id="loaderBar"></span></div>
+    <div class="loader-caption" data-i18n="loading">بنجهز المتجر…</div>
+  </div>
+</div>
+
+<!-- Header -->
+<header class="site-header">
+  <div class="header-start">
+    <button id="searchBtn" class="icon-btn" type="button" aria-label="بحث">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+    <button id="langBtn" class="lang-btn" type="button">EN</button>
+  </div>
+  <div class="brand" id="brandHome" role="button" tabindex="0" aria-label="ATLAS">
+    <span class="logo-mark small" id="headerLogo"></span>
+    <span class="brand-text">ATLAS</span>
+    <span class="brand-sub" data-i18n="storeWord">متجر</span>
+  </div>
+  <div class="header-end">
+    <button id="wishlistBtn" class="icon-btn" type="button" aria-label="المفضلة">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C6 16.5 3 13.3 3 9.6 3 7 5 5 7.5 5c1.7 0 3.4 1 4.5 2.6C13.1 6 14.8 5 16.5 5 19 5 21 7 21 9.6c0 3.7-3 6.9-9 10.9z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+      <span class="badge" id="wishlistBadge" hidden>0</span>
+    </button>
+    <button id="cartBtn" class="icon-btn" type="button" aria-label="السلة">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.2 11a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8L5 8z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8.5 10V6.5a3.5 3.5 0 0 1 7 0V10" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+      <span class="badge" id="cartBadge" hidden>0</span>
+    </button>
+  </div>
+</header>
+
+<!-- Trust pills -->
+<div class="trust-row" id="trustRow">
+  <span class="trust-pill" data-i18n="trustShip">شحن سريع</span>
+  <span class="trust-pill" data-i18n="trustPay">دفع آمن</span>
+  <span class="trust-pill" data-i18n="trustReturn">إرجاع خلال ١٤ يوم</span>
+</div>
+
+<!-- 3D room -->
+<main class="stage" id="stage">
+  <div class="scene" id="scene">
+    <div class="room" id="room">
+      <section class="wall wall-clothing" data-wall="clothing" aria-label="ملابس"></section>
+      <section class="wall wall-caps" data-wall="caps" aria-label="كابات"></section>
+      <section class="wall wall-bags" data-wall="bags" aria-label="شنط"></section>
+      <section class="wall wall-shoes" data-wall="shoes" aria-label="أحذية"></section>
+      <div class="floor" aria-hidden="true"><span class="floor-logo">ATLAS</span></div>
+    </div>
+    <div class="scene-fade" id="sceneFade" aria-hidden="true"></div>
+    <div class="scene-shimmer" id="sceneShimmer" aria-hidden="true"></div>
+  </div>
+
+  <!-- Hero overlay (overview) -->
+  <div class="hero" id="hero">
+    <p class="eyebrow" data-i18n="heroEyebrow">شتاء ٢٠٢٦ · المتجر</p>
+    <h1 class="hero-title" data-i18n="heroTitle">ادخل. اتفرج. جرّب.</h1>
+    <p class="hero-text" data-i18n="heroText">اسحب عشان تلف في الغرفة، أو اختار جدار. كل قطعة تقدر تفتحها، تختار مقاسها، وتضيفها للسلة.</p>
+    <button class="cta-btn" id="heroCta" type="button"><span data-i18n="heroCta">ابدأ بالملابس</span><span class="cta-arrow" aria-hidden="true">←</span></button>
+  </div>
+
+  <!-- Floating wall labels -->
+  <div class="wall-labels" id="wallLabels"></div>
+
+  <!-- Filter bar -->
+  <div class="filter-bar" id="filterBar" hidden>
+    <div class="filter-group">
+      <span class="filter-label" data-i18n="filterColor">اللون</span>
+      <div class="filter-colors" id="filterColors"></div>
+    </div>
+    <div class="filter-group">
+      <span class="filter-label" data-i18n="filterSize">المقاس</span>
+      <div class="filter-sizes" id="filterSizes"></div>
+    </div>
+    <div class="filter-group">
+      <span class="filter-label" data-i18n="filterSort">ترتيب</span>
+      <select id="sortSelect" class="sort-select">
+        <option value="featured" data-i18n="sortFeatured">الأبرز</option>
+        <option value="priceAsc" data-i18n="sortPriceAsc">السعر: من الأقل</option>
+        <option value="priceDesc" data-i18n="sortPriceDesc">السعر: من الأعلى</option>
+        <option value="rating" data-i18n="sortRating">الأعلى تقييمًا</option>
+      </select>
+    </div>
+    <button class="filter-reset" id="filterReset" type="button" data-i18n="filterReset">إعادة تعيين</button>
+  </div>
+  <p class="filter-empty" id="filterEmpty" hidden></p>
+
+  <!-- Bottom pill nav -->
+  <nav class="pill-nav" id="pillNav" aria-label="أقسام المتجر">
+    <span class="pill-slider" id="pillSlider" aria-hidden="true"></span>
+    <button class="pill" type="button" data-nav="overview" data-i18n="navStore">المتجر</button>
+    <button class="pill" type="button" data-nav="clothing" data-i18n="navClothing">ملابس</button>
+    <button class="pill" type="button" data-nav="caps" data-i18n="navCaps">كابات</button>
+    <button class="pill" type="button" data-nav="bags" data-i18n="navBags">شنط</button>
+    <button class="pill" type="button" data-nav="shoes" data-i18n="navShoes">أحذية</button>
+  </nav>
+  <p class="drag-hint" id="dragHint" data-i18n="dragHint">اسحب للتدوير</p>
+</main>
+
+<!-- Footer strip -->
+<footer class="site-footer">
+  <form class="newsletter" id="newsletterForm" novalidate>
+    <label for="newsletterEmail" data-i18n="newsletterLabel">اشترك ليصلك جديد الشتاء</label>
+    <div class="newsletter-row">
+      <input id="newsletterEmail" type="email" inputmode="email" autocomplete="email" placeholder="name@mail.com">
+      <button class="cta-btn small" type="submit" data-i18n="newsletterBtn">اشترك</button>
+    </div>
+    <p class="newsletter-msg" id="newsletterMsg" role="status"></p>
+  </form>
+  <p class="footer-note"><span data-i18n="footerNote">أطلس — متجر استعراضي من أعمال شركة رؤية</span> · ATLAS © 2026</p>
+</footer>
+
+<!-- Product detail modal -->
+<div class="overlay" id="detailOverlay" hidden>
+  <div class="detail-sheet" role="dialog" aria-modal="true" aria-labelledby="detailName">
+    <button class="sheet-close" id="detailClose" type="button" aria-label="إغلاق">×</button>
+    <div class="detail-visual">
+      <div class="detail-art" id="detailArt"></div>
+      <button class="detail-nav prev" id="detailPrev" type="button" aria-label="السابق">‹</button>
+      <button class="detail-nav next" id="detailNext" type="button" aria-label="التالي">›</button>
+      <span class="detail-counter" id="detailCounter"></span>
+      <button class="heart-btn" id="detailHeart" type="button" aria-label="المفضلة"></button>
+    </div>
+    <div class="detail-body">
+      <div class="detail-head">
+        <h2 id="detailName"></h2>
+        <p class="detail-rating" id="detailRating"></p>
+      </div>
+      <p class="detail-price" id="detailPrice"></p>
+      <p class="detail-desc" id="detailDesc"></p>
+      <p class="detail-stock" id="detailStock"></p>
+      <div class="detail-group">
+        <span class="detail-label"><span data-i18n="colorLabel">اللون</span>: <strong id="detailColorName"></strong></span>
+        <div class="swatches" id="detailSwatches"></div>
+      </div>
+      <div class="detail-group">
+        <span class="detail-label"><span data-i18n="sizeLabel">المقاس</span>
+          <button class="size-guide-link" id="sizeGuideLink" type="button" data-i18n="sizeGuide">دليل المقاسات</button>
+        </span>
+        <div class="size-pills" id="detailSizes"></div>
+        <p class="field-error" id="sizeError" hidden></p>
+      </div>
+      <div class="detail-actions">
+        <div class="qty-stepper">
+          <button id="qtyMinus" type="button" aria-label="إنقاص">−</button>
+          <span id="qtyValue">1</span>
+          <button id="qtyPlus" type="button" aria-label="زيادة">+</button>
+        </div>
+        <button class="cta-btn grow" id="addToCartBtn" type="button" data-i18n="addToCart">أضف إلى السلة</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Size guide modal -->
+<div class="overlay center" id="sizeGuideOverlay" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true">
+    <button class="sheet-close" id="sizeGuideClose" type="button" aria-label="إغلاق">×</button>
+    <h2 data-i18n="sizeGuideTitle">دليل المقاسات</h2>
+    <table class="size-table">
+      <thead><tr><th data-i18n="sgSize">المقاس</th><th data-i18n="sgChest">الصدر (سم)</th><th data-i18n="sgWaist">الخصر (سم)</th><th data-i18n="sgShoe">الحذاء (EU)</th></tr></thead>
+      <tbody>
+        <tr><td>S</td><td>92</td><td>76</td><td>40–41</td></tr>
+        <tr><td>M</td><td>100</td><td>84</td><td>42</td></tr>
+        <tr><td>L</td><td>108</td><td>92</td><td>43</td></tr>
+        <tr><td>XL</td><td>116</td><td>100</td><td>44</td></tr>
+        <tr><td>XXL</td><td>124</td><td>108</td><td>45</td></tr>
+      </tbody>
+    </table>
+    <p class="modal-note" data-i18n="sizeGuideNote">لو محتار بين مقاسين، اختار الأكبر لراحة الشتاء.</p>
+  </div>
+</div>
+
+<!-- Cart drawer -->
+<div class="overlay drawer-overlay" id="cartOverlay" hidden>
+  <aside class="cart-drawer" role="dialog" aria-modal="true" aria-labelledby="cartTitle">
+    <div class="drawer-head">
+      <h2 id="cartTitle" data-i18n="cartTitle">سلة التسوق</h2>
+      <button class="sheet-close static" id="cartClose" type="button" aria-label="إغلاق">×</button>
+    </div>
+    <div class="drawer-tabs">
+      <button class="drawer-tab active" id="tabCart" type="button" data-i18n="tabCart">السلة</button>
+      <button class="drawer-tab" id="tabWishlist" type="button" data-i18n="tabWishlist">المفضلة</button>
+    </div>
+    <div id="cartPane">
+      <div class="ship-progress">
+        <p id="shipMsg"></p>
+        <div class="ship-bar"><span id="shipBarFill"></span></div>
+      </div>
+      <div class="cart-items" id="cartItems"></div>
+      <div class="cart-empty" id="cartEmpty" hidden>
+        <p data-i18n="cartEmpty">سلتك فاضية لسه. لف في الغرفة واختار قطعة تعجبك.</p>
+        <button class="cta-btn small" id="cartEmptyCta" type="button" data-i18n="backToRoom">ارجع للغرفة</button>
+      </div>
+      <div class="cart-foot" id="cartFoot">
+        <div class="summary-row"><span data-i18n="subtotal">المجموع الفرعي</span><strong id="subtotalValue"></strong></div>
+        <div class="summary-row"><span data-i18n="shipping">الشحن</span><strong id="shippingValue"></strong></div>
+        <div class="summary-row total"><span data-i18n="total">الإجمالي</span><strong id="totalValue"></strong></div>
+        <button class="cta-btn grow" id="checkoutBtn" type="button" data-i18n="checkout">إتمام الطلب</button>
+      </div>
+    </div>
+    <div id="wishlistPane" hidden>
+      <div class="cart-items" id="wishlistItems"></div>
+      <div class="cart-empty" id="wishlistEmpty" hidden>
+        <p data-i18n="wishlistEmpty">ما فيش قطع في المفضلة بعد. دوس القلب على أي قطعة تعجبك.</p>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<!-- Checkout modal -->
+<div class="overlay center" id="checkoutOverlay" hidden>
+  <div class="modal-card wide" role="dialog" aria-modal="true" aria-labelledby="checkoutTitle">
+    <button class="sheet-close" id="checkoutClose" type="button" aria-label="إغلاق">×</button>
+    <div id="checkoutFormWrap">
+      <h2 id="checkoutTitle" data-i18n="checkoutTitle">إتمام الطلب</h2>
+      <form id="checkoutForm" novalidate>
+        <div class="form-grid">
+          <label class="field"><span data-i18n="fName">الاسم الكامل</span>
+            <input id="coName" type="text" autocomplete="name">
+            <small class="field-error" id="errName" hidden></small></label>
+          <label class="field"><span data-i18n="fPhone">رقم الجوال</span>
+            <input id="coPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="05xxxxxxxx" dir="ltr">
+            <small class="field-error" id="errPhone" hidden></small></label>
+          <label class="field"><span data-i18n="fCity">المدينة</span>
+            <select id="coCity">
+              <option value="" data-i18n="cityPick">اختر المدينة</option>
+              <option value="الرياض">الرياض</option>
+              <option value="جدة">جدة</option>
+              <option value="الدمام">الدمام</option>
+              <option value="مكة المكرمة">مكة المكرمة</option>
+              <option value="المدينة المنورة">المدينة المنورة</option>
+              <option value="الخبر">الخبر</option>
+              <option value="أخرى">أخرى</option>
+            </select>
+            <small class="field-error" id="errCity" hidden></small></label>
+          <label class="field"><span data-i18n="fAddress">العنوان</span>
+            <input id="coAddress" type="text" autocomplete="street-address">
+            <small class="field-error" id="errAddress" hidden></small></label>
+        </div>
+        <fieldset class="pay-methods">
+          <legend data-i18n="fPayment">طريقة الدفع</legend>
+          <label><input type="radio" name="pay" value="mada" checked> <span data-i18n="payMada">مدى</span></label>
+          <label><input type="radio" name="pay" value="card"> <span data-i18n="payCard">بطاقة ائتمانية</span></label>
+          <label><input type="radio" name="pay" value="applepay"> <span>Apple Pay</span></label>
+          <label><input type="radio" name="pay" value="cod"> <span data-i18n="payCod">عند الاستلام</span></label>
+        </fieldset>
+        <div class="checkout-summary" id="checkoutSummary"></div>
+        <button class="cta-btn grow" id="confirmOrderBtn" type="submit" data-i18n="confirmOrder">تأكيد الطلب</button>
+      </form>
+    </div>
+    <div id="checkoutProcessing" hidden>
+      <div class="spinner" aria-hidden="true"></div>
+      <p data-i18n="processing">بنأكد طلبك…</p>
+    </div>
+    <div id="checkoutSuccess" hidden>
+      <div class="success-check" aria-hidden="true">
+        <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M15 27l7.5 7.5L37 19" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <h2 data-i18n="successTitle">تم استلام طلبك</h2>
+      <p><span data-i18n="orderNumber">رقم الطلب</span>: <strong id="orderNumber" dir="ltr"></strong></p>
+      <p class="modal-note" data-i18n="successNote">هنبعتلك تأكيد وتتبع للشحنة على جوالك.</p>
+      <button class="cta-btn" id="continueShoppingBtn" type="button" data-i18n="continueShopping">متابعة التسوق</button>
+    </div>
+  </div>
+</div>
+
+<!-- Search overlay -->
+<div class="overlay top" id="searchOverlay" hidden>
+  <div class="search-panel" role="dialog" aria-modal="true">
+    <div class="search-head">
+      <input id="searchInput" type="search" autocomplete="off">
+      <button class="sheet-close static" id="searchClose" type="button" aria-label="إغلاق">×</button>
+    </div>
+    <div class="search-chips" id="searchChips"></div>
+    <div class="search-results" id="searchResults"></div>
+    <p class="search-empty" id="searchEmpty" hidden></p>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
+<div class="confetti-wrap" id="confettiWrap" aria-hidden="true"></div>
+<div class="fly-layer" id="flyLayer" aria-hidden="true"></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
