@@ -98,6 +98,7 @@
     wishlist: [],
     filters: { color: null, size: null, sort: "featured" },
     detail: { list: [], index: 0, color: null, size: null, qty: 1 },
+    selections: {}, // per-product color/size kept for the session (modal next/prev)
     cfPos: 0,
     searchCat: "all"
   };
@@ -257,11 +258,13 @@
   var HALF = 1600;
   /* Yaw convention (applyCam rotates the world by -yaw): yaw 0 faces the
      clothing wall (north, -z), -90 faces caps (east, +x), +90 faces bags
-     (west, -x), 180 faces shoes (south, +z). Overview sits in the NE corner
-     looking SW (yaw 135) so shoes read left and bags right. */
+     (west, -x), 180 faces shoes (south, +z). Overview stands north of the
+     room center looking SSW (yaw 168): shoes center, caps left, bags right,
+     and the corner pillars frame the view instead of bisecting it. */
   var WALK_ORDER = ["caps", "clothing", "bags", "overview", "shoes"];
-  var STATION_YAW = { overview: 135, caps: -90, clothing: 0, bags: 90, shoes: 180 };
+  var STATION_YAW = { overview: 168, caps: -90, clothing: 0, bags: 90, shoes: 180 };
   var cam = { x: 900, y: 0, z: -900, yaw: -160, pitch: 0 };
+  var roomP = 1100; // current CSS perspective (set by layoutRoom)
   var lookYaw = 0, lookPitch = 0, bobY = 0;
   var stations = {};
   var walking = false, walkAnim = null, settleAnim = null;
@@ -296,9 +299,12 @@
     function distFor(fw, fh) { return Math.max(WW * P / (vw * fw) - P, WH * P / (vh * fh) - P); }
     var d = vw < 640 ? distFor(1.45, 0.9) : distFor(0.95, 0.92); // phones stand closer; look-drag reveals edges
     d = clamp(d, 40, HALF * 1.3);
-    var oc = vw < 640 ? Math.round(HALF * 0.88) : 1450;
+    roomP = P;
     stations = {
-      overview: { x: oc, y: 0, z: -oc, yaw: STATION_YAW.overview, pitch: -6.5 },
+      // Measured with a CSS-3D projection simulator: at 1920x1000 shoes 100%,
+      // caps 84%, bags 75% visible; corner pillars at 24%/70% of width
+      // (off-center); at 390x844 shoes fill the view, pillar at 94%.
+      overview: { x: 500, y: 0, z: -1200, yaw: STATION_YAW.overview, pitch: -6.5 },
       clothing: { x: 0, y: 0, z: -HALF + d, yaw: STATION_YAW.clothing, pitch: 0 },
       caps: { x: HALF - d, y: 0, z: 0, yaw: STATION_YAW.caps, pitch: 0 },
       shoes: { x: 0, y: 0, z: HALF - d, yaw: STATION_YAW.shoes, pitch: 0 },
@@ -415,11 +421,54 @@
      taken: capture retargets events to the scene and breaks hit targets. */
 
   /* TAP-RESOLVER-BEGIN */
-  function resolveTapAction(chain, movePx, durMs) {
+  /* Wall planes in room coordinates (x east+, z south+): inward normal and
+     wall center. A wall counts as facing when the CSS perspective plane
+     test passes: the viewer (persp px behind the camera along the view
+     axis) is on the normal side of the wall plane AND the wall center is
+     in front of the viewer plane. Tap resolution is scoped to facing
+     walls so a back-facing wall's projected rects can never win a tap
+     meant for the wall on screen (the caps<->bags crossed-click bug). */
+  var WALL_PLANES = {
+    clothing: { n: [0, 1], c: [0, -1600] },
+    caps: { n: [-1, 0], c: [1600, 0] },
+    shoes: { n: [0, -1], c: [0, 1600] },
+    bags: { n: [1, 0], c: [-1600, 0] }
+  };
+  function facingWalls(yawDeg, camX, camZ, persp) {
+    var r = yawDeg * Math.PI / 180;
+    var vx = camX + persp * Math.sin(r), vz = camZ + persp * Math.cos(r);
+    var out = [];
+    for (var w in WALL_PLANES) {
+      var pl = WALL_PLANES[w];
+      var dot = pl.n[0] * (vx - pl.c[0]) + pl.n[1] * (vz - pl.c[1]);
+      var rx = pl.c[0] - camX, rz = pl.c[1] - camZ;
+      var cz = rx * Math.sin(r) + rz * Math.cos(r); // center depth in camera space
+      if (dot > 30 && cz < persp - 50) out.push(w);
+    }
+    return out;
+  }
+  /* Pick the winning geometric candidate: only walls in okWalls (or wall-less
+     candidates) qualify; the active station's wall outranks other facing
+     walls; then smallest rect, then highest z. */
+  function pickTapCandidate(cands, okWalls, activeWall) {
+    var pool = (cands || []).filter(function (c) {
+      return c && (!c.wall || !okWalls || okWalls.indexOf(c.wall) >= 0);
+    });
+    pool.sort(function (a, b) {
+      var pa = activeWall && a.wall === activeWall ? 0 : 1;
+      var pb = activeWall && b.wall === activeWall ? 0 : 1;
+      if (pa !== pb) return pa - pb;
+      if (a.area !== b.area) return a.area - b.area;
+      return (b.z || 0) - (a.z || 0);
+    });
+    return pool.length ? pool[0] : null;
+  }
+  function resolveTapAction(chain, movePx, durMs, okWalls) {
     if (!chain || movePx > 6 || durMs > 800) return null;
     for (var i = 0; i < chain.length; i++) {
       var d = chain[i]; if (!d) continue;
       if (d.overlay) return null;
+      if (d.wall && okWalls && okWalls.indexOf(d.wall) < 0) continue; // back-facing wall: never wins
       if (d.heart) return { type: "heart", id: d.heart };
       if (d.arrow) return { type: "arrow", dir: d.arrow === "next" ? 1 : -1 };
       if (d.caption) return { type: "caption" };
@@ -429,7 +478,22 @@
     return null;
   }
   /* TAP-RESOLVER-END */
-  window.__roeiaTap = { resolveTapAction: resolveTapAction };
+  window.__roeiaTap = { resolveTapAction: resolveTapAction, facingWalls: facingWalls, pickTapCandidate: pickTapCandidate };
+
+  /* Walls a tap may legitimately hit right now: geometrically facing walls
+     plus the current station's wall (always acceptable at its station). */
+  function acceptableWalls() {
+    var ok = facingWalls(cam.yaw + lookYaw, cam.x, cam.z, roomP);
+    if (state.view !== "overview" && ok.indexOf(state.view) < 0) ok.push(state.view);
+    return ok;
+  }
+  /* Native-click guard mirroring the tap scoping (keyboard clicks pass). */
+  function wallClickAllowed(el, e) {
+    if (e && e.detail === 0) return true;
+    var w = el && el.closest ? el.closest(".wall") : null;
+    if (!w) return true;
+    return acceptableWalls().indexOf(w.dataset.wall) >= 0;
+  }
 
   function tapDescriptor(el) {
     if (!el || el === scene || !el.dataset) return null;
@@ -455,29 +519,36 @@
     }
     return chain;
   }
-  function tapChainGeometric(x, y) {
+  function tapChainGeometric(x, y, okWalls, activeWall) {
     var els = scene.querySelectorAll("[data-open],[data-heart],[data-chip],#cfPrev,#cfNext,#cfCaptionBtn");
-    var best = null, bestArea = Infinity, bestZ = -Infinity;
+    var cands = [];
     els.forEach(function (el) {
       if (el.style && el.style.pointerEvents === "none") return;
       var r = el.getBoundingClientRect();
       if (!r.width || !r.height) return;
       if (x < r.left - 2 || x > r.right + 2 || y < r.top - 2 || y > r.bottom + 2) return;
-      var area = r.width * r.height;
-      var z = parseInt(el.style.zIndex || "0", 10) || 0;
-      if (area < bestArea || (area === bestArea && z > bestZ)) { best = el; bestArea = area; bestZ = z; }
+      var wallEl = el.closest ? el.closest(".wall") : null;
+      cands.push({
+        ref: el,
+        wall: wallEl ? wallEl.dataset.wall : null,
+        area: r.width * r.height,
+        z: parseInt(el.style.zIndex || "0", 10) || 0
+      });
     });
-    return best ? tapChainFrom(best) : [];
+    var best = pickTapCandidate(cands, okWalls, activeWall);
+    return best ? tapChainFrom(best.ref) : [];
   }
-  function resolveTapAt(x, y, target, movePx, durMs) {
-    var action = resolveTapAction(tapChainFrom(target), movePx, durMs);
+  function resolveTapAt(x, y, target, movePx, durMs, scoped) {
+    var okWalls = scoped ? acceptableWalls() : null;
+    var activeWall = state.view !== "overview" ? state.view : null;
+    var action = resolveTapAction(tapChainFrom(target), movePx, durMs, okWalls);
     if (action) return action;
     var hit = document.elementFromPoint(x, y);
     if (hit && hit !== target) {
-      action = resolveTapAction(tapChainFrom(hit), movePx, durMs);
+      action = resolveTapAction(tapChainFrom(hit), movePx, durMs, okWalls);
       if (action) return action;
     }
-    return resolveTapAction(tapChainGeometric(x, y), movePx, durMs);
+    return resolveTapAction(tapChainGeometric(x, y, okWalls, activeWall), movePx, durMs, okWalls);
   }
   function executeTapAction(action) {
     if (!action) return false;
@@ -565,8 +636,13 @@
       if (e && e.type === "pointerup" && !walking) {
         var movePx = Math.hypot(e.clientX - sx, e.clientY - sy);
         var durMs = performance.now() - downT;
-        var action = resolveTapAt(e.clientX, e.clientY, e.target, movePx, durMs);
+        var action = resolveTapAt(e.clientX, e.clientY, e.target, movePx, durMs, true);
         if (executeTapAction(action)) armClickSuppressor();
+        else if (resolveTapAt(e.clientX, e.clientY, e.target, movePx, durMs, false)) {
+          // Only a back-facing wall matched: swallow the native click so it
+          // cannot open the opposite wall's product.
+          armClickSuppressor();
+        }
       }
       return;
     }
@@ -670,15 +746,23 @@
     if (!base) return svg;
     var w = mode === "thumb" ? 400 : 700;
     var tint = tintFor(p, colorId);
+    /* Products whose base photo sits far from the default variant color get
+       a stronger tint overlay so the tile reads the right color. */
+    var tintStrong = tint && tint === p.photoTint && p.photoTintStrong;
     var loadAttrs = mode === "detail" ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
     var styleParts = [];
     if (p.photoPos) styleParts.push("object-position:" + p.photoPos);
-    if (tint) styleParts.push("filter:" + tintFilter(tint));
+    if (tint) {
+      /* photoFilter overrides the generic tint filter for bases whose own
+         saturation/hue sit too far from the default variant color. */
+      var filter = tint === p.photoTint && p.photoFilter ? p.photoFilter : tintFilter(tint);
+      styleParts.push("filter:" + filter);
+    }
     return '<span class="ph-wrap"><span class="ph-fallback">' + svg + "</span>" +
       '<img class="ph-img" src="' + photoURL(base, w) + '" alt="" ' + loadAttrs + ' decoding="async" draggable="false"' +
       (styleParts.length ? ' style="' + styleParts.join(";") + '"' : "") +
       ' onerror="this.classList.add(\'ph-failed\')">' +
-      (tint ? '<span class="ph-tint" style="background:' + colorHex(tint) + '"></span>' : "") +
+      (tint ? '<span class="ph-tint" style="background:' + colorHex(tint) + (tintStrong ? ";opacity:.85" : "") + '"></span>' : "") +
       "</span>";
   }
   function tileHTML(p) {
@@ -701,7 +785,7 @@
   }
   function bindChips(wall) {
     wall.querySelectorAll("[data-chip]").forEach(function (b) {
-      b.addEventListener("click", function () { goToWall(b.dataset.chip); });
+      b.addEventListener("click", function (e) { if (wallClickAllowed(b, e)) goToWall(b.dataset.chip); });
     });
   }
   function renderGridWall(cat) {
@@ -772,19 +856,21 @@
     // No coverflow drag: drags anywhere (including on jackets) bubble to the
     // scene drag-look. Jackets change via arrows, side clicks, wheel, keys.
     cf.querySelectorAll(".cf-item").forEach(function (item) {
-      item.addEventListener("click", function () {
+      item.addEventListener("click", function (e) {
+        if (!wallClickAllowed(item, e)) return;
         var i = +item.dataset.cf;
         if (i === Math.round(state.cfPos)) { openDetail(item.dataset.open, cfList); }
         else { state.cfPos = i; layoutCoverflow(true); }
       });
     });
     var capBtn = $("cfCaptionBtn");
-    if (capBtn) capBtn.addEventListener("click", function () {
+    if (capBtn) capBtn.addEventListener("click", function (e) {
+      if (!wallClickAllowed(capBtn, e)) return;
       var cur = cfList[Math.round(state.cfPos)];
       if (cur) openDetail(cur.id, cfList);
     });
-    $("cfPrev").addEventListener("click", function () { cfStep(-1); });
-    $("cfNext").addEventListener("click", function () { cfStep(1); });
+    $("cfPrev").addEventListener("click", function (e) { if (wallClickAllowed($("cfPrev"), e)) cfStep(-1); });
+    $("cfNext").addEventListener("click", function (e) { if (wallClickAllowed($("cfNext"), e)) cfStep(1); });
     // Arrow glyphs follow reading direction: in RTL the visually-right arrow goes back.
     $("cfPrev").textContent = state.lang === "ar" ? "›" : "‹";
     $("cfNext").textContent = state.lang === "ar" ? "‹" : "›";
@@ -797,12 +883,16 @@
 
   function bindWallEvents(wall) {
     wall.querySelectorAll("[data-open]:not(.cf-item)").forEach(function (el) {
-      el.addEventListener("click", function () {
+      el.addEventListener("click", function (e) {
+        if (!wallClickAllowed(el, e)) return;
         openDetail(el.dataset.open, filteredProducts(wall.dataset.wall));
       });
     });
     wall.querySelectorAll("[data-heart]").forEach(function (b) {
-      b.addEventListener("click", function (e) { e.stopPropagation(); toggleWishlist(b.dataset.heart); });
+      b.addEventListener("click", function (e) {
+        if (!wallClickAllowed(b, e)) return;
+        e.stopPropagation(); toggleWishlist(b.dataset.heart);
+      });
     });
   }
   function renderAllWalls() {
@@ -856,13 +946,38 @@
   });
 
   /* ---------------- Detail modal ---------------- */
+  /* The 3D viewer module loads async; a show() requested before it registers
+     is queued and executed on registration (viewer3d.js calls
+     window.__roeiaOnViewerReady). Closing the modal clears the queue. */
+  var pendingViewerShow = null;
+  function requestViewerShow(p, color) {
+    if (window.RoeiaViewer) { pendingViewerShow = null; window.RoeiaViewer.show(p, color); }
+    else pendingViewerShow = { product: p, color: color };
+  }
+  window.__roeiaOnViewerReady = function () {
+    if (pendingViewerShow && !$("detailOverlay").hidden) {
+      var q = pendingViewerShow; pendingViewerShow = null;
+      window.RoeiaViewer.show(q.product, q.color);
+    }
+  };
+  /* Color/size choices are kept per product for the session: stepping
+     next/prev (or reopening) restores the last choice instead of resetting
+     to the default variant. */
+  function applySelection(p) {
+    var sel = state.selections[p.id];
+    state.detail.color = sel && p.colors.indexOf(sel.color) >= 0 ? sel.color : p.colors[0];
+    state.detail.size = sel && p.sizes.indexOf(sel.size) >= 0 && p.soldOut.indexOf(sel.size) < 0 ? sel.size : firstAvailableSize(p);
+    state.detail.qty = 1;
+  }
+  function saveSelection() {
+    var p = detailProduct(); if (!p) return;
+    state.selections[p.id] = { color: state.detail.color, size: state.detail.size };
+  }
   function openDetail(id, list) {
     var p = byId(id); if (!p) return;
     state.detail.list = (list && list.length ? list : catProducts(p.cat)).slice();
     state.detail.index = Math.max(0, state.detail.list.findIndex(function (x) { return x.id === id; }));
-    state.detail.color = p.colors[0];
-    state.detail.size = firstAvailableSize(p);
-    state.detail.qty = 1;
+    applySelection(p);
     $("sizeError").hidden = true;
     renderDetail();
     syncCoverflowToDetail();
@@ -873,6 +988,7 @@
   function closeDetail() {
     $("detailOverlay").hidden = true;
     document.body.style.overflow = "";
+    pendingViewerShow = null;
     if (window.RoeiaViewer) window.RoeiaViewer.hide();
     syncOverlayChrome();
     if (!walking) setCamToStation(state.view); // stay exactly where we were
@@ -895,18 +1011,12 @@
     $("detailArt").innerHTML = visualHTML(p, state.detail.color, "detail");
     // Real 3D model layer (every product): photo stays underneath as the
     // loading backdrop and as the silent fallback if WebGL/model fails.
-    if (window.RoeiaViewer) {
-      if (p.model) window.RoeiaViewer.show(p, state.detail.color);
-      else window.RoeiaViewer.hide();
-    } else if (p.model) {
-      // Viewer module may still be loading on a very fast first open: retry once.
-      setTimeout(function () {
-        if (window.RoeiaViewer && !$("detailOverlay").hidden && detailProduct() === p) {
-          window.RoeiaViewer.show(p, state.detail.color);
-        }
-      }, 700);
+    if (p.model) {
+      requestViewerShow(p, state.detail.color);
     } else {
-      $("detail3d").hidden = true;
+      pendingViewerShow = null;
+      if (window.RoeiaViewer) window.RoeiaViewer.hide();
+      else $("detail3d").hidden = true;
     }
     $("detailName").textContent = displayName(p, state.detail.color);
     syncDetailNav();
@@ -921,7 +1031,7 @@
       return '<button class="swatch' + (c === state.detail.color ? " active" : "") + '" type="button" data-swatch="' + c + '" style="background:' + colorHex(c) + '" aria-label="' + colorName(c) + '" title="' + colorName(c) + '"></button>';
     }).join("");
     $("detailSwatches").querySelectorAll("[data-swatch]").forEach(function (b) {
-      b.addEventListener("click", function () { state.detail.color = b.dataset.swatch; renderDetail(); });
+      b.addEventListener("click", function () { state.detail.color = b.dataset.swatch; saveSelection(); renderDetail(); });
     });
     $("detailSizes").innerHTML = p.sizes.map(function (s) {
       var out = p.soldOut.indexOf(s) >= 0;
@@ -929,7 +1039,7 @@
     }).join("");
     $("detailSizes").querySelectorAll("[data-size]").forEach(function (b) {
       b.addEventListener("click", function () {
-        state.detail.size = b.dataset.size; $("sizeError").hidden = true; renderDetail();
+        state.detail.size = b.dataset.size; saveSelection(); $("sizeError").hidden = true; renderDetail();
       });
     });
     $("qtyValue").textContent = fmtNum(state.detail.qty);
@@ -950,10 +1060,7 @@
   function detailStep(d) {
     var n = state.detail.list.length; if (!n) return;
     state.detail.index = (state.detail.index + d + n) % n;
-    var p = detailProduct();
-    state.detail.color = p.colors[0];
-    state.detail.size = firstAvailableSize(p);
-    state.detail.qty = 1;
+    applySelection(detailProduct());
     $("sizeError").hidden = true;
     renderDetail();
     syncCoverflowToDetail();
@@ -1076,7 +1183,7 @@
     wrap.innerHTML = state.cart.map(function (i, idx) {
       var p = byId(i.id); if (!p) return "";
       return '<div class="cart-item"><div class="cart-thumb">' + visualHTML(p, i.color, "thumb") + "</div>" +
-        '<div class="cart-info"><p class="ci-name">' + pName(p) + '</p>' +
+        '<div class="cart-info"><p class="ci-name">' + displayName(p, i.color) + '</p>' +
         '<p class="ci-meta">' + colorName(i.color) + " · " + sizeLabel(i.size) + "</p>" +
         '<p class="ci-price">' + fmtPrice(p.price * i.qty) + "</p></div>" +
         '<div class="ci-controls"><div class="ci-qty"><button type="button" data-qminus="' + idx + '">−</button><span>' + fmtNum(i.qty) + '</span><button type="button" data-qplus="' + idx + '">+</button></div>' +

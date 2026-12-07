@@ -2,15 +2,101 @@
 // Loads lazily: three.js itself is fetched only when a 3D product opens.
 // Exposes window.RoeiaViewer = { show(product, colorId), setColor(colorId), hide() }.
 // Any failure (no WebGL, model error) hides the 3D layer and the photo stays.
+//
+// Renderer lifetime: ONE WebGLRenderer is created lazily on first show and
+// kept alive for the whole page session. hide()/fail() only stop the RAF
+// loop and dispose the current model's GPU resources — the renderer and its
+// GL context are never destroyed, so close→reopen always works. (Destroying
+// the context on hide was the old bug: a new renderer on a force-lost canvas
+// throws, and every reopen silently fell back to the photo.)
 (function () {
   "use strict";
+
+  /* VIEWER-LIFECYCLE-BEGIN */
+  // Pure lifecycle decisions for the 3D viewer (unit-tested in node).
+  // State: { rendererAlive, modelLoaded, visible, contextLost, wantVisible, productId }
+  // Events: { type:"show", productId } | { type:"hide" } | { type:"loadOk" }
+  //       | { type:"loadFail" } | { type:"createFail" }
+  //       | { type:"contextLost" } | { type:"contextRestored" }
+  // Returns { state, effects } where effects are strings the impure layer runs.
+  // Invariants: the renderer is created at most once per session; hide/fail
+  // never destroy it and never lose the GL context.
+  function viewerLifecycle(state, event) {
+    var s = {
+      rendererAlive: !!state.rendererAlive,
+      modelLoaded: !!state.modelLoaded,
+      visible: !!state.visible,
+      contextLost: !!state.contextLost,
+      wantVisible: !!state.wantVisible,
+      productId: state.productId || null
+    };
+    var effects = [];
+    switch (event.type) {
+      case "show":
+        s.wantVisible = true;
+        var prevId = s.productId;
+        s.productId = event.productId || s.productId;
+        if (s.contextLost) { effects.push("warn"); break; }
+        if (!s.rendererAlive) {
+          s.rendererAlive = true; // optimistic; createFail reverts
+          effects.push("createRenderer", "showWrap", "showLoading", "loadModel");
+        } else if (s.modelLoaded && prevId === event.productId) {
+          effects.push("showWrap", "setColor", "startLoop");
+        } else {
+          if (s.modelLoaded) effects.push("disposeModel");
+          s.modelLoaded = false;
+          effects.push("showWrap", "showLoading", "loadModel");
+        }
+        s.visible = true;
+        break;
+      case "loadOk":
+        s.modelLoaded = true;
+        if (s.visible) effects.push("hideLoading", "setColor", "startLoop");
+        break;
+      case "loadFail":
+        s.modelLoaded = false;
+        s.visible = false;
+        s.wantVisible = false;
+        effects.push("warn", "stopLoop", "hideWrap", "disposeModel");
+        break;
+      case "createFail":
+        s.rendererAlive = false;
+        s.modelLoaded = false;
+        s.visible = false;
+        s.wantVisible = false;
+        effects.push("warn", "stopLoop", "hideWrap");
+        break;
+      case "hide":
+        s.visible = false;
+        s.wantVisible = false;
+        s.modelLoaded = false;
+        effects.push("stopLoop", "hideWrap", "disposeModel");
+        break;
+      case "contextLost":
+        s.contextLost = true;
+        s.modelLoaded = false;
+        s.visible = false;
+        effects.push("warn", "stopLoop", "hideWrap");
+        break;
+      case "contextRestored":
+        s.contextLost = false;
+        if (s.wantVisible && s.rendererAlive) {
+          s.visible = true;
+          effects.push("disposeModel", "showWrap", "showLoading", "loadModel");
+        }
+        break;
+    }
+    return { state: s, effects: effects };
+  }
+  /* VIEWER-LIFECYCLE-END */
 
   var wrap = null, canvas = null, loadingEl = null, hintEl = null;
   var THREE = null, GLTFLoader = null, RoomEnvironment = null;
   var renderer = null, scene = null, camera = null, pmrem = null;
   var modelRoot = null, materials = [];
-  var rafId = 0, visible = false, interacted = false;
-  var currentProduct = null, currentColor = null, loadToken = 0;
+  var rafId = 0, interacted = false;
+  var pendingProduct = null, pendingColor = null, loadToken = 0;
+  var lc = { rendererAlive: false, modelLoaded: false, visible: false, contextLost: false, wantVisible: false, productId: null };
   var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // Orbit state (custom controls: drag rotate w/ inertia, wheel + pinch zoom)
@@ -39,7 +125,10 @@
       ]);
       THREE = mods[0]; GLTFLoader = mods[1].GLTFLoader; RoomEnvironment = mods[2].RoomEnvironment;
       return true;
-    } catch (e) { return false; }
+    } catch (e) {
+      console.warn("[RoeiaViewer] three.js failed to load; photo fallback stays.", e);
+      return false;
+    }
   }
 
   function hexToHSL(hex) {
@@ -75,10 +164,9 @@
     mat.customProgramCacheKey = function () { return "roeia-recolor"; };
   }
 
-  function setColor(colorId) {
-    currentColor = colorId;
-    if (!modelRoot || !currentProduct) return;
-    var p = currentProduct;
+  function applyColor(colorId) {
+    if (!modelRoot || !pendingProduct) return;
+    var p = pendingProduct;
     var colors = window.ROEIA_COLORS || {};
     var hex = colors[colorId] ? colors[colorId][0] : "#999999";
     var target = hexToHSL(hex);
@@ -99,6 +187,11 @@
         sh.uniforms.uTarget.value.setRGB(target.r, target.g, target.b);
       }
     });
+  }
+
+  function setColor(colorId) {
+    pendingColor = colorId;
+    applyColor(colorId);
   }
 
   function frameCamera() {
@@ -130,7 +223,7 @@
   }
 
   function loop() {
-    if (!visible) return;
+    if (!lc.visible || !renderer || !scene || !camera) return;
     rafId = requestAnimationFrame(loop);
     var now = performance.now();
     if (!interacted && !reducedMotion) theta += 0.0035; // gentle auto-rotate until touched
@@ -143,8 +236,13 @@
     renderer.render(scene, camera);
   }
 
+  function startLoop() {
+    cancelAnimationFrame(rafId);
+    loop();
+  }
+
   function resize() {
-    if (!renderer || !wrap) return;
+    if (!renderer || !wrap || !camera) return;
     var w = wrap.clientWidth || 300, h = wrap.clientHeight || 300;
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.setSize(w, h, false);
@@ -189,83 +287,87 @@
       interacted = true; lastInteract = performance.now();
       dist *= e.deltaY > 0 ? 1.09 : 0.92;
     }, { passive: false });
+    canvas.addEventListener("webglcontextlost", function (e) {
+      e.preventDefault(); // allow restore
+      console.warn("[RoeiaViewer] WebGL context lost; photo fallback until restore.");
+      dispatch({ type: "contextLost" });
+    });
+    canvas.addEventListener("webglcontextrestored", function () {
+      console.warn("[RoeiaViewer] WebGL context restored; reloading model.");
+      dispatch({ type: "contextRestored" });
+    });
+  }
+
+  function disposeObject(root) {
+    root.traverse(function (o) {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) {
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) {
+          ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "emissiveMap"].forEach(function (k) { if (m[k]) m[k].dispose(); });
+          m.dispose();
+        });
+      }
+    });
   }
 
   function disposeModel() {
     if (modelRoot) {
-      modelRoot.traverse(function (o) {
-        if (o.geometry) o.geometry.dispose();
-        if (o.material) {
-          (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) {
-            ["map", "normalMap", "roughnessMap", "metalnessMap", "aoMap", "emissiveMap"].forEach(function (k) { if (m[k]) m[k].dispose(); });
-            m.dispose();
-          });
-        }
-      });
-      scene.remove(modelRoot);
+      disposeObject(modelRoot);
+      if (scene) scene.remove(modelRoot);
       modelRoot = null; materials = [];
     }
   }
 
-  function teardown() {
-    cancelAnimationFrame(rafId);
-    disposeModel();
-    if (renderer) {
-      renderer.dispose();
-      if (renderer.forceContextLoss) renderer.forceContextLoss();
-      renderer = null;
-    }
-    if (pmrem) { pmrem.dispose(); pmrem = null; }
-    scene = null; camera = null;
-    currentProduct = null;
+  function createRenderer() {
+    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(34, 1, 0.01, 100);
+    pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    var key = new THREE.DirectionalLight(0xffffff, 2.2);
+    key.position.set(2.2, 3.4, 2.4);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.bias = -0.0004;
+    scene.add(key);
+    var rim = new THREE.DirectionalLight(0xdfe8ff, 0.7);
+    rim.position.set(-2.4, 1.6, -2.2);
+    scene.add(rim);
+    var ground = new THREE.Mesh(
+      new THREE.CircleGeometry(3.2, 48),
+      new THREE.ShadowMaterial({ opacity: 0.22 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    ground.name = "__ground";
+    scene.add(ground);
+    bindPointer();
   }
 
-  async function show(product, colorId) {
-    if (!els() || !product || !product.model) { hide(); return; }
-    var same = currentProduct && currentProduct.id === product.id && modelRoot;
-    currentProduct = product;
-    wrap.hidden = false;
-    if (same) { setColor(colorId); return; }
+  async function loadModel() {
+    var product = pendingProduct;
+    if (!product || !product.model) { dispatch({ type: "loadFail" }); return; }
     var token = ++loadToken;
-    loadingEl.hidden = false;
-    canvas.style.opacity = "0";
     var ok = await ensureThree();
-    if (!ok || token !== loadToken) { if (token === loadToken) fail(); return; }
-    try {
-      if (!renderer) {
-        renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
-        renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        renderer.toneMappingExposure = 1.05;
-        renderer.outputColorSpace = THREE.SRGBColorSpace;
-        renderer.shadowMap.enabled = true;
-        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-        scene = new THREE.Scene();
-        camera = new THREE.PerspectiveCamera(34, 1, 0.01, 100);
-        pmrem = new THREE.PMREMGenerator(renderer);
-        scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-        var key = new THREE.DirectionalLight(0xffffff, 2.2);
-        key.position.set(2.2, 3.4, 2.4);
-        key.castShadow = true;
-        key.shadow.mapSize.set(1024, 1024);
-        key.shadow.bias = -0.0004;
-        scene.add(key);
-        var rim = new THREE.DirectionalLight(0xdfe8ff, 0.7);
-        rim.position.set(-2.4, 1.6, -2.2);
-        scene.add(rim);
-        var ground = new THREE.Mesh(
-          new THREE.CircleGeometry(3.2, 48),
-          new THREE.ShadowMaterial({ opacity: 0.22 })
-        );
-        ground.rotation.x = -Math.PI / 2;
-        ground.receiveShadow = true;
-        ground.name = "__ground";
-        scene.add(ground);
-        bindPointer();
+    if (token !== loadToken) return;
+    if (!ok) { dispatch({ type: "createFail" }); return; }
+    if (!renderer) {
+      try { createRenderer(); }
+      catch (e) {
+        console.warn("[RoeiaViewer] WebGL renderer creation failed; photo fallback stays.", e);
+        dispatch({ type: "createFail" });
+        return;
       }
-      disposeModel();
+    }
+    try {
       var loader = new GLTFLoader();
       var gltf = await loader.loadAsync(product.model);
-      if (token !== loadToken) return;
+      if (token !== loadToken) { disposeObject(gltf.scene); return; }
       modelRoot = gltf.scene;
       materials = [];
       modelRoot.traverse(function (o) {
@@ -288,33 +390,61 @@
       }
       theta = -0.6; phi = 1.15; thetaVel = 0; phiVel = 0;
       interacted = false; lastInteract = performance.now();
-      setColor(colorId);
       resize();
-      loadingEl.hidden = true;
-      canvas.style.opacity = "1";
-      visible = true;
-      cancelAnimationFrame(rafId);
-      loop();
+      dispatch({ type: "loadOk" });
     } catch (e) {
-      if (token === loadToken) fail();
+      if (token === loadToken) {
+        console.warn("[RoeiaViewer] model load failed for " + product.id + "; photo fallback stays.", e);
+        dispatch({ type: "loadFail" });
+      }
     }
   }
 
-  function fail() {
-    // Silent fallback: hide the 3D layer; the photo underneath stays visible.
-    if (wrap) wrap.hidden = true;
-    visible = false;
-    teardown();
+  function runEffects(effects) {
+    effects.forEach(function (fx) {
+      switch (fx) {
+        case "createRenderer": break; // loadModel creates it after ensureThree
+        case "loadModel": loadModel(); break;
+        case "disposeModel": disposeModel(); break;
+        case "startLoop": startLoop(); break;
+        case "stopLoop": cancelAnimationFrame(rafId); break;
+        case "showWrap": if (wrap) wrap.hidden = false; break;
+        case "hideWrap": if (wrap) wrap.hidden = true; break;
+        case "showLoading":
+          if (loadingEl) loadingEl.hidden = false;
+          if (canvas) canvas.style.opacity = "0";
+          break;
+        case "hideLoading":
+          if (loadingEl) loadingEl.hidden = true;
+          if (canvas) canvas.style.opacity = "1";
+          break;
+        case "setColor": applyColor(pendingColor); break;
+        case "warn": break; // call sites log the concrete error
+      }
+    });
+  }
+
+  function dispatch(event) {
+    var r = viewerLifecycle(lc, event);
+    lc = r.state;
+    runEffects(r.effects);
+  }
+
+  function show(product, colorId) {
+    if (!els() || !product || !product.model) { hide(); return; }
+    pendingProduct = product;
+    pendingColor = colorId;
+    dispatch({ type: "show", productId: product.id });
   }
 
   function hide() {
     if (!els()) return;
-    loadToken++;
-    wrap.hidden = true;
-    visible = false;
-    teardown();
+    loadToken++; // invalidate any in-flight load
+    dispatch({ type: "hide" });
   }
 
-  window.addEventListener("resize", function () { if (visible) resize(); });
+  window.addEventListener("resize", function () { if (lc.visible) resize(); });
   window.RoeiaViewer = { show: show, setColor: setColor, hide: hide };
+  // app.js may have queued a show() before this module finished loading.
+  if (typeof window.__roeiaOnViewerReady === "function") window.__roeiaOnViewerReady();
 })();
