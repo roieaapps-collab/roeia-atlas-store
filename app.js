@@ -1,4 +1,4 @@
-// ATLAS — interactive 3D-room store showcase (front-end simulation, no backend).
+// Roeia VR Store — interactive 3D-room store showcase (front-end simulation, no backend).
 (function () {
   "use strict";
 
@@ -7,7 +7,7 @@
     ar: {
       loading: "بنجهز المتجر…", storeWord: "متجر",
       trustShip: "شحن سريع", trustPay: "دفع آمن", trustReturn: "إرجاع خلال ١٤ يوم",
-      heroEyebrow: "شتاء ٢٠٢٦ · المتجر", heroTitle: "ادخل. اتفرج. جرّب.",
+      heroEyebrow: "شتاء ٢٠٢٦ · متجر رؤية VR", heroTitle: "ادخل. اتفرج. جرّب.",
       heroText: "اسحب عشان تلف في الغرفة، أو اختار جدار. كل قطعة تقدر تفتحها، تختار مقاسها، وتضيفها للسلة.",
       heroCta: "ابدأ بالملابس", dragHint: "اسحب للتدوير",
       navStore: "المتجر", navClothing: "ملابس", navCaps: "كابات", navBags: "شنط", navShoes: "أحذية",
@@ -38,15 +38,18 @@
       searchPlaceholder: "دوّر على جاكيت، كاب، حذاء…", searchAll: "الكل",
       searchEmpty: "ما لقينا نتائج لـ «{q}». جرّب كلمة تانية.",
       newsletterLabel: "اشترك ليصلك جديد الشتاء", newsletterBtn: "اشترك",
-      newsletterOk: "تمام، اشتراكك وصل. أهلًا بيك في أطلس.",
+      newsletterTitle: "النشرة البريدية",
+      newsletterOk: "تمام، اشتراكك وصل. أهلًا بيك في متجر رؤية VR.",
       newsletterErr: "اكتب بريد إلكتروني صحيح.",
-      footerNote: "أطلس — متجر استعراضي من أعمال شركة رؤية",
-      pieces: "قطعة", wallSign: "ATLAS", searchLabel: "بحث", cartLabel: "السلة", wishlistLabel: "المفضلة"
+      prevLabel: "السابق", nextLabel: "التالي", closeLabel: "إغلاق",
+      footerNote: "متجر رؤية VR — متجر استعراضي من أعمال شركة رؤية",
+      pieces: "قطعة", brandName: "رؤية", brandFull: "متجر رؤية VR", searchLabel: "بحث", cartLabel: "السلة", wishlistLabel: "المفضلة",
+      view3dHint: "اسحب للتدوير · قرّب بإصبعين أو العجلة", loading3d: "بنجهز العرض ثلاثي الأبعاد…"
     },
     en: {
       loading: "Preparing the store…", storeWord: "STORE",
       trustShip: "Fast shipping", trustPay: "Secure payment", trustReturn: "14-day returns",
-      heroEyebrow: "WINTER 2026 · STORE", heroTitle: "Walk in. Look around. Try it on.",
+      heroEyebrow: "WINTER 2026 · ROEIA VR STORE", heroTitle: "Walk in. Look around. Try it on.",
       heroText: "Drag to turn around the room, or pick a wall. Everything can be opened, sized, and added to your cart.",
       heroCta: "Start with clothing", dragHint: "Drag to turn",
       navStore: "Store", navClothing: "Clothing", navCaps: "Caps", navBags: "Bags", navShoes: "Shoes",
@@ -77,15 +80,18 @@
       searchPlaceholder: "Search jackets, caps, shoes…", searchAll: "All",
       searchEmpty: "No results for “{q}”. Try another word.",
       newsletterLabel: "Get the winter drop first", newsletterBtn: "Subscribe",
-      newsletterOk: "Done — welcome to ATLAS.",
+      newsletterTitle: "Newsletter",
+      newsletterOk: "Done — welcome to Roeia VR Store.",
       newsletterErr: "Enter a valid email address.",
-      footerNote: "ATLAS — a showcase store by Roeia",
-      pieces: "pieces", wallSign: "ATLAS", searchLabel: "Search", cartLabel: "Cart", wishlistLabel: "Wishlist"
+      prevLabel: "Previous", nextLabel: "Next", closeLabel: "Close",
+      footerNote: "Roeia VR Store — a showcase store by Roeia",
+      pieces: "pieces", brandName: "ROEIA", brandFull: "Roeia VR Store", searchLabel: "Search", cartLabel: "Cart", wishlistLabel: "Wishlist",
+      view3dHint: "Drag to rotate · Pinch or scroll to zoom", loading3d: "Preparing the 3D view…"
     }
   };
 
   var state = {
-    lang: localStorage.getItem("atlas_lang") || "ar",
+    lang: localStorage.getItem("roeia_vr_lang") || localStorage.getItem("atlas_lang") || "ar",
     view: "overview",
     targetWall: null,
     cart: [],
@@ -95,13 +101,13 @@
     cfPos: 0,
     searchCat: "all"
   };
-  try { state.cart = JSON.parse(localStorage.getItem("atlas_cart") || "[]"); } catch (e) { state.cart = []; }
-  try { state.wishlist = JSON.parse(localStorage.getItem("atlas_wishlist") || "[]"); } catch (e) { state.wishlist = []; }
+  try { state.cart = JSON.parse(localStorage.getItem("roeia_vr_cart") || localStorage.getItem("atlas_cart") || "[]"); } catch (e) { state.cart = []; }
+  try { state.wishlist = JSON.parse(localStorage.getItem("roeia_vr_wishlist") || localStorage.getItem("atlas_wishlist") || "[]"); } catch (e) { state.wishlist = []; }
 
   var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var PRODUCTS = window.ATLAS_PRODUCTS;
-  var COLORS = window.ATLAS_COLORS;
-  var CATS = window.ATLAS_CATEGORIES;
+  var PRODUCTS = window.ROEIA_PRODUCTS;
+  var COLORS = window.ROEIA_COLORS;
+  var CATS = window.ROEIA_CATEGORIES;
   var FREE_SHIP = 300, SHIP_FEE = 29;
 
   function t(key) { return (T[state.lang] && T[state.lang][key]) || T.ar[key] || key; }
@@ -112,6 +118,39 @@
   function pDesc(p) { return state.lang === "ar" ? p.descAr : p.descEn; }
   function colorName(c) { var v = COLORS[c]; return v ? (state.lang === "ar" ? v[1] : v[2]) : c; }
   function colorHex(c) { return COLORS[c] ? COLORS[c][0] : "#999"; }
+  /* Product title follows the selected variant: the color word embedded in
+     the default-variant title is swapped for the chosen color (Arabic
+     masculine/feminine forms by noun, English by color name). */
+  var COLOR_WORDS_AR = {
+    orange: { m: "برتقالي", f: "برتقالية" }, forest: { m: "أخضر غابات", f: "خضراء" },
+    royal: { m: "أزرق ملكي", f: "زرقاء ملكية" }, navy: { m: "كحلي", f: "كحلية" },
+    white: { m: "أبيض", f: "بيضاء" }, sage: { m: "مريمي", f: "مريمية" },
+    black: { m: "أسود", f: "سوداء" }, burgundy: { m: "عنابي", f: "عنابية" },
+    camel: { m: "جملي", f: "جملية" }, grey: { m: "رمادي", f: "رمادية" },
+    red: { m: "أحمر", f: "حمراء" }
+  };
+  function displayName(p, colorId) {
+    var def = p.colors[0];
+    if (!colorId || colorId === def) return pName(p);
+    if (state.lang === "ar") {
+      var fem = /حقيبة|قبعة/.test(p.nameAr);
+      var from = COLOR_WORDS_AR[def], to = COLOR_WORDS_AR[colorId];
+      if (!from || !to) return p.nameAr;
+      var name = p.nameAr;
+      if (def === "white" && name.indexOf("أبيض عاجي") >= 0) return name.replace("أبيض عاجي", fem ? to.f : to.m);
+      var forms = [from.f, from.m].sort(function (a, b) { return b.length - a.length; }); // longest first: feminine forms contain the masculine stem
+      for (var i = 0; i < forms.length; i++) {
+        if (name.indexOf(forms[i]) >= 0) return name.replace(forms[i], fem ? to.f : to.m);
+      }
+      return name;
+    }
+    var defEn = COLORS[def] ? COLORS[def][2] : "", selEn = COLORS[colorId] ? COLORS[colorId][2] : "";
+    if (!defEn || !selEn) return p.nameEn;
+    if (p.nameEn.indexOf(defEn) >= 0) return p.nameEn.replace(defEn, selEn);
+    var lastWord = defEn.split(" ").pop();
+    if (p.nameEn.indexOf(lastWord) >= 0) return p.nameEn.replace(lastWord, selEn);
+    return p.nameEn;
+  }
   function sizeLabel(s) { return s === "مقاس واحد" ? t("oneSize") : fmtNum(s); }
   function fmtNum(n) {
     var s = String(n);
@@ -124,9 +163,9 @@
   function fmtPrice(n) { return fmtNum(n) + " " + t("currency"); }
   function save() {
     try {
-      localStorage.setItem("atlas_cart", JSON.stringify(state.cart));
-      localStorage.setItem("atlas_wishlist", JSON.stringify(state.wishlist));
-      localStorage.setItem("atlas_lang", state.lang);
+      localStorage.setItem("roeia_vr_cart", JSON.stringify(state.cart));
+      localStorage.setItem("roeia_vr_wishlist", JSON.stringify(state.wishlist));
+      localStorage.setItem("roeia_vr_lang", state.lang);
     } catch (e) { /* storage unavailable (private mode) — session still works */ }
   }
 
@@ -198,8 +237,15 @@
     }
     return '<svg viewBox="0 0 200 200" role="img" aria-hidden="true">' + s + "</svg>";
   }
-  function logoSVG() {
-    return '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 44 L32 18 L56 44" fill="none" stroke="#141414" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 52 L32 36 L46 52" fill="none" stroke="#C75B2B" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  /* Roeia VR logo: VR headset mark (symbol #roeia-mark in index.html)
+     + wordmark. Mark body uses currentColor, pupils the burnt-orange accent. */
+  function logoMarkSVG(cls) {
+    return '<svg class="logo-svg ' + (cls || "") + '" viewBox="0 0 72 48" aria-hidden="true"><use href="#roeia-mark" width="72" height="48"/></svg>';
+  }
+  function logoLockupHTML() {
+    return logoMarkSVG("sign-logo") +
+      '<span class="sign-name">' + t("brandName") + '</span>' +
+      '<span class="vr-pill sign-pill" aria-hidden="true">VR</span>';
   }
   function heartSVG() {
     return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C6 16.5 3 13.3 3 9.6 3 7 5 5 7.5 5c1.7 0 3.4 1 4.5 2.6C13.1 6 14.8 5 16.5 5 19 5 21 7 21 9.6c0 3.7-3 6.9-9 10.9z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
@@ -220,6 +266,7 @@
   var stations = {};
   var walking = false, walkAnim = null, settleAnim = null;
   var dragActive = false, dragMoved = false, startX = null, startY = 0, lastX = 0, lastY = 0, lastT = 0;
+  var downT = 0, downId = null;
   var yawVel = 0, overshoot = 0;
   var DRAG_THRESHOLD = 6, LOOK_LIMIT = 35;
 
@@ -230,13 +277,15 @@
   function layoutRoom() {
     var vw = scene.clientWidth || window.innerWidth;
     var vh = scene.clientHeight || window.innerHeight;
-    var WW = Math.round(clamp(vw * 1.9, 880, 1700));
-    // Wall height follows the viewport aspect (bounded) so the wall can fill
-    // ~92% of the width and ~86% of the height at a station on any desktop.
-    var WH = Math.round(WW * clamp((vh / vw) * 0.94, 0.46, vw < 640 ? 0.98 : 0.72));
-    var P = Math.round(clamp(vw * 0.95, 420, 1100));
+    var WW = Math.round(clamp(vw * 1.9, 880, 1900));
+    // Wall height follows the viewport aspect (bounded) so the wall fills
+    // >=88% of the limiting dimension at a station. Phones get a taller wall
+    // (height-limited fill ~90%, width overfills and look-drag reveals edges).
+    var WH = Math.round(WW * clamp((vh / vw) * 0.94, 0.46, vw < 640 ? 1.35 : 0.72));
+    var P = Math.round(clamp(vw * 0.7, 420, 1100));
     var root = document.documentElement.style;
     root.setProperty("--wall-w", WW + "px");
+    root.setProperty("--wall-vis-w", (WW + 120) + "px"); // visual wall overlaps corners (no seam/bleed)
     root.setProperty("--wall-h", WH + "px");
     root.setProperty("--half", HALF + "px");
     root.setProperty("--u", (WW / 100) + "px");
@@ -245,9 +294,9 @@
     // the camera-to-wall distance. (The old formula omitted the +P term, so
     // stations rendered at roughly half the intended size.)
     function distFor(fw, fh) { return Math.max(WW * P / (vw * fw) - P, WH * P / (vh * fh) - P); }
-    var d = vw < 640 ? distFor(1.45, 0.8) : distFor(0.92, 0.86); // phones stand closer; look-drag reveals edges
-    d = clamp(d, 180, HALF * 1.3);
-    var oc = Math.round(HALF * (vw < 640 ? 0.88 : 0.855));
+    var d = vw < 640 ? distFor(1.45, 0.9) : distFor(0.95, 0.92); // phones stand closer; look-drag reveals edges
+    d = clamp(d, 40, HALF * 1.3);
+    var oc = vw < 640 ? Math.round(HALF * 0.88) : 1450;
     stations = {
       overview: { x: oc, y: 0, z: -oc, yaw: STATION_YAW.overview, pitch: -6.5 },
       clothing: { x: 0, y: 0, z: -HALF + d, yaw: STATION_YAW.clothing, pitch: 0 },
@@ -356,27 +405,127 @@
 
   /* Drag = look around from the current station (yaw ±35°, pitch ±8°).
      A long drag past the look limit walks to the adjacent station.
-     Clicks are distinguished by a movement threshold (≤6px = click).
-     No pointer capture is taken: capture retargets the click to the scene
-     and swallows product clicks. Instead, a real drag arms a one-shot
-     click suppressor (capture phase) so releasing a look-drag over a tile
-     never opens it, while plain clicks fire natively on every wall. */
+     Taps are handled explicitly on pointerup (movement ≤6px): native click
+     delivery through CSS-3D transformed layers proved unreliable for mouse
+     and touch, so the tap handler is authoritative and resolves its target
+     via the event target chain, then document.elementFromPoint, then a
+     geometric rect fallback. Native click handlers stay as the keyboard
+     path (Enter/Space produce detail===0 clicks, never suppressed) and as
+     a fallback when tap resolution finds nothing. No pointer capture is
+     taken: capture retargets events to the scene and breaks hit targets. */
+
+  /* TAP-RESOLVER-BEGIN */
+  function resolveTapAction(chain, movePx, durMs) {
+    if (!chain || movePx > 6 || durMs > 800) return null;
+    for (var i = 0; i < chain.length; i++) {
+      var d = chain[i]; if (!d) continue;
+      if (d.overlay) return null;
+      if (d.heart) return { type: "heart", id: d.heart };
+      if (d.arrow) return { type: "arrow", dir: d.arrow === "next" ? 1 : -1 };
+      if (d.caption) return { type: "caption" };
+      if (d.chip) return { type: "chip", wall: d.chip };
+      if (d.open) return { type: "open", id: d.open, cf: (d.cf === undefined || d.cf === null || d.cf === "") ? null : +d.cf, wall: d.wall || null };
+    }
+    return null;
+  }
+  /* TAP-RESOLVER-END */
+  window.__roeiaTap = { resolveTapAction: resolveTapAction };
+
+  function tapDescriptor(el) {
+    if (!el || el === scene || !el.dataset) return null;
+    var d = {};
+    if (el.dataset.open) d.open = el.dataset.open;
+    if (el.dataset.cf !== undefined) d.cf = el.dataset.cf;
+    if (el.dataset.heart) d.heart = el.dataset.heart;
+    if (el.dataset.chip) d.chip = el.dataset.chip;
+    if (el.id === "cfPrev") d.arrow = "prev";
+    if (el.id === "cfNext") d.arrow = "next";
+    if (el.id === "cfCaptionBtn") d.caption = true;
+    if (el.classList && (el.classList.contains("filter-bar") || el.classList.contains("pill-nav") || el.classList.contains("hero"))) d.overlay = true;
+    var wallEl = el.closest ? el.closest(".wall") : null;
+    if (wallEl) d.wall = wallEl.dataset.wall;
+    return d;
+  }
+  function tapChainFrom(el) {
+    var chain = [], node = el;
+    while (node && node !== scene && node !== document.body) {
+      var d = tapDescriptor(node);
+      if (d && (d.open || d.heart || d.chip || d.arrow || d.caption || d.overlay)) chain.push(d);
+      node = node.parentElement;
+    }
+    return chain;
+  }
+  function tapChainGeometric(x, y) {
+    var els = scene.querySelectorAll("[data-open],[data-heart],[data-chip],#cfPrev,#cfNext,#cfCaptionBtn");
+    var best = null, bestArea = Infinity, bestZ = -Infinity;
+    els.forEach(function (el) {
+      if (el.style && el.style.pointerEvents === "none") return;
+      var r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      if (x < r.left - 2 || x > r.right + 2 || y < r.top - 2 || y > r.bottom + 2) return;
+      var area = r.width * r.height;
+      var z = parseInt(el.style.zIndex || "0", 10) || 0;
+      if (area < bestArea || (area === bestArea && z > bestZ)) { best = el; bestArea = area; bestZ = z; }
+    });
+    return best ? tapChainFrom(best) : [];
+  }
+  function resolveTapAt(x, y, target, movePx, durMs) {
+    var action = resolveTapAction(tapChainFrom(target), movePx, durMs);
+    if (action) return action;
+    var hit = document.elementFromPoint(x, y);
+    if (hit && hit !== target) {
+      action = resolveTapAction(tapChainFrom(hit), movePx, durMs);
+      if (action) return action;
+    }
+    return resolveTapAction(tapChainGeometric(x, y), movePx, durMs);
+  }
+  function executeTapAction(action) {
+    if (!action) return false;
+    if (action.type === "heart") { toggleWishlist(action.id); return true; }
+    if (action.type === "arrow") { cfStep(action.dir); return true; }
+    if (action.type === "caption") {
+      var cur = cfList[Math.round(state.cfPos)];
+      if (cur) { openDetail(cur.id, cfList); return true; }
+      return false;
+    }
+    if (action.type === "chip") { goToWall(action.wall); return true; }
+    if (action.type === "open") {
+      if (action.cf !== null && action.wall === "clothing") {
+        if (action.cf === Math.round(state.cfPos)) openDetail(action.id, cfList);
+        else { state.cfPos = action.cf; layoutCoverflow(true); }
+        return true;
+      }
+      openDetail(action.id, filteredProducts(action.wall || state.view));
+      return true;
+    }
+    return false;
+  }
+
   var suppressNextClick = false, suppressTimer = null;
+  function armClickSuppressor() {
+    suppressNextClick = true;
+    if (suppressTimer) clearTimeout(suppressTimer);
+    suppressTimer = setTimeout(function () { suppressNextClick = false; }, 600);
+  }
   scene.addEventListener("click", function (e) {
     if (!suppressNextClick) return;
+    if (e.detail === 0) return; // keyboard-generated click: always honor
     suppressNextClick = false;
     e.preventDefault(); e.stopPropagation();
   }, true);
   scene.addEventListener("pointerdown", function (e) {
     if (walking) return;
+    if (e.isPrimary === false) return;
     if (e.button !== undefined && e.button !== 0) return;
     if (e.target.closest(".pill-nav,.filter-bar,.hero")) return;
     startX = e.clientX; startY = e.clientY; lastX = e.clientX; lastY = e.clientY;
-    lastT = performance.now(); dragActive = false; dragMoved = false; yawVel = 0; overshoot = 0;
+    lastT = performance.now(); downT = lastT; downId = e.pointerId;
+    dragActive = false; dragMoved = false; yawVel = 0; overshoot = 0;
     if (settleAnim) cancelAnimationFrame(settleAnim);
   });
   scene.addEventListener("pointermove", function (e) {
     if (startX === null || e.buttons === 0 || walking) return;
+    if (downId !== null && e.pointerId !== downId) return;
     var dx = e.clientX - lastX, dy = e.clientY - lastY;
     var totalDx = e.clientX - startX, totalDy = e.clientY - startY;
     if (!dragActive) {
@@ -402,15 +551,26 @@
       walkStep(dir);
     }
   });
-  function endDrag() {
+  function endDrag(e) {
     if (startX === null) return;
+    if (e && e.pointerId !== undefined && downId !== null && e.pointerId !== downId) return;
     var wasDrag = dragActive;
-    startX = null; dragActive = false;
+    var sx = startX, sy = startY;
+    startX = null; dragActive = false; downId = null;
     scene.classList.remove("dragging");
-    if (!wasDrag) return; // plain click (≤6px): native handlers take it
-    suppressNextClick = true;
-    if (suppressTimer) clearTimeout(suppressTimer);
-    suppressTimer = setTimeout(function () { suppressNextClick = false; }, 400);
+    if (!wasDrag) {
+      // Tap (≤6px, sane duration): the tap handler is authoritative. The
+      // native click that follows is suppressed only when an action ran;
+      // otherwise it proceeds as a fallback.
+      if (e && e.type === "pointerup" && !walking) {
+        var movePx = Math.hypot(e.clientX - sx, e.clientY - sy);
+        var durMs = performance.now() - downT;
+        var action = resolveTapAt(e.clientX, e.clientY, e.target, movePx, durMs);
+        if (executeTapAction(action)) armClickSuppressor();
+      }
+      return;
+    }
+    armClickSuppressor();
     if (walking) return;
     // A fast flick toward a look edge walks to the adjacent station.
     if (Math.abs(yawVel) > 0.22 && Math.abs(lookYaw) > 20) {
@@ -511,9 +671,12 @@
     var w = mode === "thumb" ? 400 : 700;
     var tint = tintFor(p, colorId);
     var loadAttrs = mode === "detail" ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
+    var styleParts = [];
+    if (p.photoPos) styleParts.push("object-position:" + p.photoPos);
+    if (tint) styleParts.push("filter:" + tintFilter(tint));
     return '<span class="ph-wrap"><span class="ph-fallback">' + svg + "</span>" +
       '<img class="ph-img" src="' + photoURL(base, w) + '" alt="" ' + loadAttrs + ' decoding="async" draggable="false"' +
-      (tint ? ' style="filter:' + tintFilter(tint) + '"' : "") +
+      (styleParts.length ? ' style="' + styleParts.join(";") + '"' : "") +
       ' onerror="this.classList.add(\'ph-failed\')">' +
       (tint ? '<span class="ph-tint" style="background:' + colorHex(tint) + '"></span>' : "") +
       "</span>";
@@ -523,6 +686,7 @@
     return '<div class="tile-wrap' + (p.stock === "out" ? " soldout" : "") + '">' +
       '<button class="tile" type="button" data-open="' + p.id + '" aria-label="' + pName(p) + '">' +
       '<span class="stock-dot' + dot + '"></span>' +
+      (p.model ? '<span class="badge-3d" aria-hidden="true">3D</span>' : "") +
       '<span class="tile-art">' + visualHTML(p, p.colors[0], "tile") + "</span>" +
       '<span class="tile-meta"><span class="tile-name">' + pName(p) + '</span>' +
       '<span class="tile-price">' + fmtPrice(p.price) + "</span></span></button>" +
@@ -545,8 +709,8 @@
     var list = filteredProducts(cat);
     var boardClass = cat === "caps" ? "pegboard" : (cat === "shoes" ? "metal-grid" : "cubbies");
     var cells = list.slice(0, 12).map(tileHTML);
-    while (cells.length < 12) cells.push('<div class="tile-empty" aria-hidden="true"><span class="empty-mark">ATLAS</span><span class="empty-soon">' + t("comingSoon") + "</span></div>");
-    wall.innerHTML = '<div class="wall-sign">' + t("wallSign") + "</div>" +
+    while (cells.length < 12) cells.push('<div class="tile-empty" aria-hidden="true"><span class="empty-mark">' + logoMarkSVG("empty-logo") + '</span><span class="empty-soon">' + t("comingSoon") + "</span></div>");
+    wall.innerHTML = '<div class="wall-sign" aria-hidden="true">' + logoLockupHTML() + "</div>" +
       wallChipHTML(cat) +
       '<div class="grid-wall ' + boardClass + '">' + cells.join("") + "</div>";
     bindWallEvents(wall);
@@ -564,7 +728,7 @@
         '<svg class="hanger" viewBox="0 0 44 20" aria-hidden="true"><path d="M22 1 a3.2 3.2 0 1 1 3.2 3.2 L41 18 L3 18 Z" fill="none" stroke="#3A3A40" stroke-width="2.2"/></svg>' +
         '<span class="cf-art">' + visualHTML(p, p.colors[0], "cf") + "</span></button>";
     }).join("");
-    wall.innerHTML = '<div class="wall-sign big">' + t("wallSign") + "</div>" +
+    wall.innerHTML = '<div class="wall-sign big" aria-hidden="true">' + logoLockupHTML() + "</div>" +
       wallChipHTML("clothing") +
       '<div class="coverflow-wrap"><div class="rail"></div>' +
       '<div class="coverflow" id="coverflow">' + items + "</div>" +
@@ -582,8 +746,10 @@
   function layoutCoverflow(animate) {
     var items = document.querySelectorAll(".cf-item");
     var step = cfStepPx();
+    var n = items.length;
     items.forEach(function (el, i) {
       var d = i - state.cfPos;
+      if (n > 1) { d = ((d % n) + n) % n; if (d > n / 2) d -= n; } // loop: neighbors wrap on both sides
       var ad = Math.abs(d);
       var tx = d * step, ry = Math.max(-52, Math.min(52, -d * 36)), tz = -ad * 110;
       var sc = 1 - Math.min(0.3, ad * 0.08);
@@ -707,6 +873,7 @@
   function closeDetail() {
     $("detailOverlay").hidden = true;
     document.body.style.overflow = "";
+    if (window.RoeiaViewer) window.RoeiaViewer.hide();
     syncOverlayChrome();
     if (!walking) setCamToStation(state.view); // stay exactly where we were
   }
@@ -719,13 +886,30 @@
   }
   function syncOverlayChrome() {
     var anyOpen = !$("detailOverlay").hidden || !$("cartOverlay").hidden ||
-      !$("checkoutOverlay").hidden || !$("searchOverlay").hidden || !$("sizeGuideOverlay").hidden;
+      !$("checkoutOverlay").hidden || !$("searchOverlay").hidden || !$("sizeGuideOverlay").hidden ||
+      !$("newsletterOverlay").hidden;
     document.body.classList.toggle("overlay-open", anyOpen);
   }
   function renderDetail() {
     var p = detailProduct(); if (!p) return;
     $("detailArt").innerHTML = visualHTML(p, state.detail.color, "detail");
-    $("detailName").textContent = pName(p);
+    // Real 3D model layer (every product): photo stays underneath as the
+    // loading backdrop and as the silent fallback if WebGL/model fails.
+    if (window.RoeiaViewer) {
+      if (p.model) window.RoeiaViewer.show(p, state.detail.color);
+      else window.RoeiaViewer.hide();
+    } else if (p.model) {
+      // Viewer module may still be loading on a very fast first open: retry once.
+      setTimeout(function () {
+        if (window.RoeiaViewer && !$("detailOverlay").hidden && detailProduct() === p) {
+          window.RoeiaViewer.show(p, state.detail.color);
+        }
+      }, 700);
+    } else {
+      $("detail3d").hidden = true;
+    }
+    $("detailName").textContent = displayName(p, state.detail.color);
+    syncDetailNav();
     $("detailRating").textContent = "★ " + fmtNum(String(p.rating).replace(".", state.lang === "ar" ? "٫" : ".")) + " (" + fmtNum(p.reviews) + " " + t("reviewsWord") + ")";
     $("detailPrice").innerHTML = fmtPrice(p.price) + (p.oldPrice ? '<span class="old">' + fmtPrice(p.oldPrice) + "</span>" : "");
     $("detailDesc").textContent = pDesc(p);
@@ -776,8 +960,17 @@
   }
   $("detailClose").addEventListener("click", closeDetail);
   $("detailOverlay").addEventListener("click", function (e) { if (e.target === $("detailOverlay")) closeDetail(); });
-  $("detailPrev").addEventListener("click", function () { detailStep(state.lang === "ar" ? 1 : -1); });
-  $("detailNext").addEventListener("click", function () { detailStep(state.lang === "ar" ? -1 : 1); });
+  /* Next always advances in the wall's order (counter increments) and
+     Previous always goes back, in both languages. Only the glyphs and
+     labels follow reading direction. */
+  function syncDetailNav() {
+    $("detailPrev").textContent = state.lang === "ar" ? "›" : "‹";
+    $("detailNext").textContent = state.lang === "ar" ? "‹" : "›";
+    $("detailPrev").setAttribute("aria-label", t("prevLabel"));
+    $("detailNext").setAttribute("aria-label", t("nextLabel"));
+  }
+  $("detailPrev").addEventListener("click", function () { detailStep(-1); });
+  $("detailNext").addEventListener("click", function () { detailStep(1); });
   $("detailHeart").addEventListener("click", function () { toggleWishlist(detailProduct().id); renderDetail(); });
   $("qtyMinus").addEventListener("click", function () { state.detail.qty = Math.max(1, state.detail.qty - 1); $("qtyValue").textContent = fmtNum(state.detail.qty); });
   $("qtyPlus").addEventListener("click", function () { state.detail.qty = Math.min(9, state.detail.qty + 1); $("qtyValue").textContent = fmtNum(state.detail.qty); });
@@ -788,7 +981,10 @@
   /* Detail art drag-rotate */
   (function () {
     var artEl = $("detailArt"), sx = 0, draggingArt = false;
-    artEl.addEventListener("pointerdown", function (e) { draggingArt = true; sx = e.clientX; artEl.setPointerCapture(e.pointerId); });
+    artEl.addEventListener("pointerdown", function (e) {
+      if (!$("detail3d").hidden) return; // 3D canvas owns dragging while visible
+      draggingArt = true; sx = e.clientX; artEl.setPointerCapture(e.pointerId);
+    });
     artEl.addEventListener("pointermove", function (e) {
       if (!draggingArt) return;
       var vis = artEl.querySelector(".ph-wrap") || artEl.querySelector("svg"); if (!vis) return;
@@ -1053,7 +1249,7 @@
     setTimeout(function () {
       $("checkoutProcessing").hidden = true;
       $("checkoutSuccess").hidden = false;
-      $("orderNumber").textContent = "ATLAS-2026-" + Math.floor(1000 + Math.random() * 9000);
+      $("orderNumber").textContent = "ROEIA-2026-" + Math.floor(1000 + Math.random() * 9000);
       confetti();
       state.cart = []; save(); updateBadges(false); renderCart();
     }, reducedMotion ? 200 : 1400);
@@ -1150,15 +1346,40 @@
   $("searchInput").addEventListener("input", renderSearch);
 
   /* ---------------- Newsletter ---------------- */
+  function handleNewsletter(emailEl, msgEl) {
+    var v = emailEl.value.trim();
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) {
+      msgEl.textContent = t("newsletterOk"); msgEl.className = "newsletter-msg ok";
+      emailEl.value = "";
+      return true;
+    }
+    msgEl.textContent = t("newsletterErr"); msgEl.className = "newsletter-msg err";
+    return false;
+  }
   $("newsletterForm").addEventListener("submit", function (e) {
     e.preventDefault();
-    var v = $("newsletterEmail").value.trim();
-    var msg = $("newsletterMsg");
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) {
-      msg.textContent = t("newsletterOk"); msg.className = "newsletter-msg ok";
-      $("newsletterEmail").value = "";
-    } else {
-      msg.textContent = t("newsletterErr"); msg.className = "newsletter-msg err";
+    handleNewsletter($("newsletterEmail"), $("newsletterMsg"));
+  });
+  /* The footer sits below the 100svh stage and the wheel walks the room,
+     so the newsletter also opens from a header button in a modal. */
+  function openNewsletter() {
+    $("newsletterOverlay").hidden = false;
+    syncOverlayChrome();
+    document.body.style.overflow = "hidden";
+    setTimeout(function () { $("newsletterModalEmail").focus(); }, 60);
+  }
+  function closeNewsletter() {
+    $("newsletterOverlay").hidden = true;
+    syncOverlayChrome();
+    document.body.style.overflow = "";
+  }
+  $("newsletterBtn").addEventListener("click", openNewsletter);
+  $("newsletterClose").addEventListener("click", closeNewsletter);
+  $("newsletterOverlay").addEventListener("click", function (e) { if (e.target === $("newsletterOverlay")) closeNewsletter(); });
+  $("newsletterModalForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (handleNewsletter($("newsletterModalEmail"), $("newsletterModalMsg"))) {
+      setTimeout(closeNewsletter, reducedMotion ? 60 : 900);
     }
   });
 
@@ -1166,6 +1387,7 @@
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") {
       if (!$("searchOverlay").hidden) closeSearch();
+      else if (!$("newsletterOverlay").hidden) closeNewsletter();
       else if (!$("sizeGuideOverlay").hidden) { $("sizeGuideOverlay").hidden = true; syncOverlayChrome(); }
       else if (!$("checkoutOverlay").hidden) closeCheckout();
       else if (!$("cartOverlay").hidden) closeCart();
@@ -1196,7 +1418,10 @@
     $("searchBtn").setAttribute("aria-label", t("searchLabel"));
     $("cartBtn").setAttribute("aria-label", t("cartLabel"));
     $("wishlistBtn").setAttribute("aria-label", t("wishlistLabel"));
-    document.title = state.lang === "ar" ? "أطلس ATLAS — متجر شتاء ٢٠٢٦ ثلاثي الأبعاد" : "ATLAS — Winter 2026 3D Store";
+    $("newsletterBtn").setAttribute("aria-label", t("newsletterTitle"));
+    $("newsletterBtn").setAttribute("title", t("newsletterTitle"));
+    syncDetailNav();
+    document.title = state.lang === "ar" ? "متجر رؤية VR — متجر شتاء ٢٠٢٦ ثلاثي الأبعاد" : "Roeia VR Store — Winter 2026 3D Store";
     renderAllWalls();
     renderFilters();
     updateBadges(false);
@@ -1213,8 +1438,6 @@
   window.addEventListener("resize", function () { layoutRoom(); updateNav(); layoutCoverflow(false); });
 
   /* ---------------- Init ---------------- */
-  $("loaderLogo").innerHTML = logoSVG();
-  $("headerLogo").innerHTML = logoSVG();
   $("propA").innerHTML = visualHTML(byId("b02"), "orange", "thumb");
   $("propB").innerHTML = visualHTML(byId("s08"), "royal", "thumb");
   layoutRoom();
@@ -1222,7 +1445,7 @@
   // Intro: start slightly off the overview station and glide in.
   cam.x -= 130; cam.z += 130; cam.yaw = 154; applyCam();
   applyI18n();
-  window.__atlasInitDone = true;
+  window.__roeiaInitDone = true;
 
   (function loader() {
     var bar = $("loaderBar"), p = 0;
@@ -1232,7 +1455,7 @@
       if (p >= 100) {
         clearInterval(iv);
         setTimeout(function () {
-          if (window.__atlasDismissLoader) window.__atlasDismissLoader(false);
+          if (window.__roeiaDismissLoader) window.__roeiaDismissLoader(false);
           else {
             var l = $("loader");
             if (l) { l.classList.add("done"); setTimeout(function () { l.remove(); }, 600); }

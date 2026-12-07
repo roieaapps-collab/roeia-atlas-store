@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 96" role="img" aria-label="متجر رؤية VR — Roeia VR Store">
+  <title>متجر رؤية VR — Roeia VR Store (mono)</title>
+  <!-- Monochrome lockup: single ink color, white knockouts only. -->
+  <g transform="translate(4 24)">
+    <rect x="0" y="21.5" width="9" height="7" rx="3.5" fill="#141414"/>
+    <rect x="63" y="21.5" width="9" height="7" rx="3.5" fill="#141414"/>
+    <path fill="#141414" fill-rule="evenodd" d="M22 10H50a14 14 0 0 1 14 14v4a12 12 0 0 1-12 12h-6.5a9.5 9.5 0 0 0-19 0H20a12 12 0 0 1-12-12v-4a14 14 0 0 1 14-14ZM15 25Q24.5 16.5 34 25Q24.5 33.5 15 25ZM38 25Q47.5 16.5 57 25Q47.5 33.5 38 25Z"/>
+    <circle cx="24.5" cy="25" r="3.4" fill="#141414"/>
+    <circle cx="47.5" cy="25" r="3.4" fill="#141414"/>
+  </g>
+  <text x="90" y="61" font-family="'Noto Kufi Arabic','IBM Plex Sans Arabic',Tahoma,sans-serif" font-size="42" font-weight="800" fill="#141414">رؤية</text>
+  <rect x="186" y="35" width="48" height="29" rx="8" fill="#141414"/>
+  <text x="210" y="56" text-anchor="middle" font-family="Tahoma,'Segoe UI',sans-serif" font-size="18" font-weight="800" letter-spacing="1" fill="#FFFFFF">VR</text>
+</svg>

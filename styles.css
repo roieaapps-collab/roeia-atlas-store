@@ -1,4 +1,4 @@
-/* ATLAS — 3D room fashion store showcase (Roeia portfolio work) */
+/* Roeia VR Store — 3D room fashion store showcase (Roeia portfolio work) */
 :root{
   --bg:#F4F5F7;
   --wall:#FBFBFC;
@@ -14,6 +14,7 @@
   --shadow-soft:0 8px 24px rgba(20,24,32,.08);
   --radius:22px;
   --wall-w:1700px;
+  --wall-vis-w:1820px;
   --wall-h:1156px;
   --half:1600px;
   --u:17px;
@@ -45,10 +46,24 @@ img,svg{display:block}
 }
 .loader.done{opacity:0;pointer-events:none}
 .loader-inner{text-align:center}
-.logo-mark{display:inline-flex}
-.logo-mark svg{width:54px;height:54px}
-.logo-mark.small svg{width:30px;height:30px}
-.loader-name{font-weight:800;font-style:italic;letter-spacing:.34em;font-size:20px;margin-top:10px;padding-inline-start:.34em}
+/* Roeia VR logo system: mark body = currentColor, pupils = burnt orange.
+   .reversed flips the body to white for dark surfaces. */
+.logo-svg{color:var(--ink)}
+.logo-svg.reversed{color:#fff}
+.lm-body{fill:currentColor}
+.lm-pupil{fill:var(--accent)}
+.vr-pill{
+  display:inline-flex;align-items:center;justify-content:center;direction:ltr;
+  background:var(--accent);color:#fff;font-weight:800;letter-spacing:.08em;
+  border-radius:6px;padding:2px 6px;font-size:10px;line-height:1.25;
+}
+.loader-logo{width:104px;height:69px;margin:0 auto}
+.loader-name{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  font-weight:800;font-size:26px;line-height:1.2;margin-top:12px;
+}
+.loader-name .vr-pill{font-size:12px;padding:3px 8px;border-radius:7px}
+[dir="ltr"] .loader-name{font-style:italic;letter-spacing:.24em}
 .loader-line{width:180px;height:3px;background:var(--line);border-radius:99px;margin:16px auto 10px;overflow:hidden}
 .loader-line span{display:block;height:100%;width:0;background:var(--accent);border-radius:99px;transition:width .3s var(--ease)}
 .loader-caption{color:var(--muted);font-size:13px}
@@ -89,11 +104,15 @@ img,svg{display:block}
   box-shadow:var(--shadow-soft);font-weight:800;font-size:13px;letter-spacing:.06em;
 }
 .brand{
-  position:absolute;left:50%;top:8px;transform:translateX(-50%);
-  display:flex;flex-direction:column;align-items:center;gap:0;cursor:pointer;user-select:none;
+  position:absolute;left:50%;top:6px;transform:translateX(-50%);
+  display:flex;flex-direction:column;align-items:center;gap:1px;cursor:pointer;user-select:none;
+  min-width:190px;
 }
-.brand-text{font-weight:800;font-style:italic;letter-spacing:.3em;font-size:17px;line-height:1.1;padding-left:.3em}
-.brand-sub{font-size:10.5px;letter-spacing:.42em;color:var(--muted);padding-left:.42em}
+.brand-lockup{display:flex;align-items:center;justify-content:center;gap:8px;height:32px}
+.brand-logo{width:45px;height:30px;flex:none}
+.brand-name{font-weight:800;font-size:19px;line-height:1.1}
+[dir="ltr"] .brand-name{font-style:italic;letter-spacing:.2em}
+.brand-sub{font-size:9.5px;letter-spacing:.42em;color:var(--muted);padding-left:.42em;line-height:1.2}
 
 /* Trust pills live inside the hero card (never overlap the brand) */
 .trust-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
@@ -115,8 +134,8 @@ img,svg{display:block}
   transform-style:preserve-3d;will-change:transform;
 }
 .wall{
-  position:absolute;left:calc(var(--wall-w) / -2);top:calc(var(--wall-h) / -2);
-  width:var(--wall-w);height:var(--wall-h);
+  position:absolute;left:calc(var(--wall-vis-w) / -2);top:calc(var(--wall-h) / -2);
+  width:var(--wall-vis-w);height:var(--wall-h);
   overflow:hidden;backface-visibility:hidden;transform-style:preserve-3d;
   background:
     radial-gradient(120% 90% at 50% 0%, #FFFFFF 0%, var(--wall) 55%, #ECEEF1 100%);
@@ -148,9 +167,9 @@ img,svg{display:block}
   display:flex;align-items:center;justify-content:center;
 }
 .floor-logo{
-  font-weight:800;font-style:italic;letter-spacing:.4em;
-  color:rgba(20,20,20,.10);font-size:120px;transform:rotate(180deg);
+  width:380px;height:253px;color:rgba(20,20,20,.10);transform:rotate(180deg);
 }
+.floor-logo .lm-pupil{fill:rgba(199,91,43,.16)}
 .ceiling{
   position:absolute;left:calc(var(--half) * -1 - 400px);top:calc(var(--half) * -1 - 400px);
   width:calc(var(--half) * 2 + 800px);height:calc(var(--half) * 2 + 800px);
@@ -161,16 +180,25 @@ img,svg{display:block}
   opacity:.9;
 }
 .pillar{
-  position:absolute;top:calc(var(--wall-h) / -2);width:54px;height:var(--wall-h);
-  background:linear-gradient(90deg,#D8DCE2,#EDF0F3 55%,#D2D7DE);
+  position:absolute;top:calc(var(--wall-h) / -2);width:110px;height:var(--wall-h);
+  background:linear-gradient(90deg,#C9CFD8,#EDF0F3 42%,#F7F8FA 55%,#C4CAD3);
+  box-shadow:inset 0 0 0 1px rgba(20,24,32,.08);
 }
-.p-ne{transform:translate3d(calc(var(--half) - 27px),0,calc(var(--half) * -1)) rotateY(45deg)}
-.p-nw{transform:translate3d(calc(var(--half) * -1 - 27px),0,calc(var(--half) * -1)) rotateY(45deg)}
-.p-se{transform:translate3d(calc(var(--half) - 27px),0,var(--half)) rotateY(45deg)}
-.p-sw{transform:translate3d(calc(var(--half) * -1 - 27px),0,var(--half)) rotateY(45deg)}
+.p-ne{transform:translate3d(calc(var(--half) - 55px),0,calc(var(--half) * -1)) rotateY(45deg)}
+.p-nw{transform:translate3d(calc(var(--half) * -1 - 55px),0,calc(var(--half) * -1)) rotateY(45deg)}
+.p-se{transform:translate3d(calc(var(--half) - 55px),0,var(--half)) rotateY(45deg)}
+.p-sw{transform:translate3d(calc(var(--half) * -1 - 55px),0,var(--half)) rotateY(45deg)}
 .prop{position:absolute;transform-style:preserve-3d;width:230px;height:320px}
-.prop-a{transform:translate3d(-560px,calc(var(--wall-h) / 2 - 320px),420px)}
-.prop-b{transform:translate3d(520px,calc(var(--wall-h) / 2 - 320px),560px) rotateY(-24deg)}
+.prop-a{transform:translate3d(-480px,calc(var(--wall-h) / 2 - 320px),360px)}
+.prop-b{transform:translate3d(460px,calc(var(--wall-h) / 2 - 320px),480px) rotateY(-24deg)}
+/* Contact shadow: a floor plane hinged at the pedestal base so props sit
+   on the floor instead of floating in the overview vista. */
+.prop::after,.bench::after{
+  content:"";position:absolute;left:-30px;top:318px;width:290px;height:160px;
+  transform-origin:top center;transform:rotateX(90deg);
+  background:radial-gradient(50% 50% at 50% 50%,rgba(20,24,32,.30),rgba(20,24,32,0) 70%);
+}
+.bench::after{left:-40px;top:128px;width:500px;height:190px}
 /* Pedestal box: front face + top surface hinged exactly at the face top;
    the product card stands on the top surface, set back from the front edge. */
 .prop-face{
@@ -205,15 +233,23 @@ img,svg{display:block}
 @keyframes shimmer{from{background-position:180% 0}to{background-position:-60% 0}}
 
 .wall-sign{
-  position:absolute;top:calc(var(--u) * 1.3);left:0;right:0;text-align:center;pointer-events:none;
-  font-weight:800;font-style:italic;letter-spacing:.3em;color:rgba(20,20,20,.44);
-  font-size:calc(var(--u) * 2.1);padding-left:.3em;z-index:1;
+  position:absolute;top:calc(var(--u) * 3.2);left:0;right:0;pointer-events:none;
+  display:flex;align-items:center;justify-content:center;gap:calc(var(--u) * .45);
+  font-weight:800;color:rgba(20,20,20,.46);
+  font-size:calc(var(--u) * 2.1);z-index:1;
+}
+.wall-sign .sign-logo{height:calc(var(--u) * 2.3);width:auto;color:inherit}
+.wall-sign .lm-pupil{fill:rgba(199,91,43,.6)}
+.wall-sign .sign-pill{
+  font-size:calc(var(--u) * .62);padding:.22em .55em;border-radius:.45em;
+  background:rgba(199,91,43,.78);
 }
 .wall-sign.big{
-  top:calc(var(--u) * .35);font-size:calc(var(--u) * 3.6);color:rgba(20,20,20,.5);
+  top:calc(var(--u) * 3.0);font-size:calc(var(--u) * 3.6);color:rgba(20,20,20,.52);
 }
+.wall-sign.big .sign-logo{height:calc(var(--u) * 4.1)}
 .wall-chip{
-  position:absolute;top:calc(var(--u) * .8);inset-inline-end:calc(var(--u) * .9);z-index:4;
+  position:absolute;top:calc(var(--u) * .8);inset-inline-end:calc(var(--u) * .9 + 60px);z-index:4;
   display:inline-flex;align-items:center;gap:.4em;
   background:rgba(255,255,255,.95);border-radius:99px;padding:.45em 1em;
   box-shadow:var(--shadow-soft);font-weight:800;font-size:calc(var(--u) * .85);
@@ -227,7 +263,7 @@ img,svg{display:block}
 /* Product tiles inside walls — uniform grid cells, name+price always visible.
    Sizes use --u (= wall width / 100) so wall content scales with the wall. */
 .grid-wall{
-  position:absolute;inset:calc(var(--u) * 8.4) calc(var(--u) * 1.2) calc(var(--u) * 1.1);display:grid;gap:calc(var(--u) * .6);z-index:2;
+  position:absolute;inset:calc(var(--u) * 8.4) calc(var(--u) * 1.2 + 60px) max(calc(var(--u) * 3.2),68px);display:grid;gap:calc(var(--u) * .6);z-index:2;
   grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);
 }
 .pegboard{
@@ -271,7 +307,12 @@ img,svg{display:block}
 .ph-fallback svg{width:100%;height:100%}
 .ph-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;transition:transform .45s var(--ease)}
 .ph-img.ph-failed{display:none}
-.ph-tint{position:absolute;inset:0;mix-blend-mode:soft-light;opacity:.9;pointer-events:none}
+.ph-tint{position:absolute;inset:0;mix-blend-mode:color;opacity:.62;pointer-events:none}
+/* Pointer-events audit: decorative layers and button children never become
+   hit targets — taps land on the interactive element itself. */
+.ph-wrap,.ph-img,.ph-fallback,.tile-art,.tile-meta,.stock-dot,.badge-3d,
+.cf-art,.hanger,.heart-mini svg,.wall-chip *,.cf-caption button *{pointer-events:none}
+.tile,.cf-item,.cf-arrow,.cf-caption button,.wall-chip,.heart-mini{pointer-events:auto}
 .tile-meta{padding-top:calc(var(--u) * .3);line-height:1.35}
 .tile-name{display:block;font-size:calc(var(--u) * .78);font-weight:800;color:var(--ink);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -288,16 +329,16 @@ img,svg{display:block}
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--u) * .35);
 }
 .metal-grid .tile-empty{background:linear-gradient(160deg,#232329,#17171B);box-shadow:inset 0 3px 12px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.07)}
-.tile-empty .empty-mark{
-  font-weight:800;font-style:italic;letter-spacing:.34em;padding-left:.34em;
-  font-size:calc(var(--u) * .95);color:rgba(20,20,20,.22);
-}
+.tile-empty .empty-mark{color:rgba(20,20,20,.22);display:flex}
+.tile-empty .empty-logo{height:calc(var(--u) * 1.5);width:auto;color:inherit}
+.tile-empty .lm-pupil{fill:rgba(199,91,43,.4)}
 .metal-grid .tile-empty .empty-mark{color:rgba(255,255,255,.2)}
 .tile-empty .empty-soon{
-  font-weight:800;font-size:calc(var(--u) * .72);color:rgba(20,20,20,.42);
-  background:rgba(255,255,255,.35);border-radius:99px;padding:.15em .9em;
+  font-weight:800;font-size:calc(var(--u) * .72);color:var(--ink);
+  background:rgba(255,255,255,.82);border-radius:99px;padding:.15em .9em;
+  box-shadow:inset 0 0 0 1px rgba(20,20,20,.10);
 }
-.metal-grid .tile-empty .empty-soon{color:rgba(255,255,255,.55);background:rgba(255,255,255,.08)}
+.metal-grid .tile-empty .empty-soon{color:#FFFFFF;background:rgba(255,255,255,.18);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
 .heart-mini{
   position:absolute;top:calc(var(--u) * .35);inset-inline-end:calc(var(--u) * .35);
   width:calc(var(--u) * 1.9);height:calc(var(--u) * 1.9);border-radius:50%;
@@ -310,7 +351,7 @@ img,svg{display:block}
 /* Clothing coverflow: sign (top .35u, ~3.6u tall) clears the rail at 6.4u;
    hanger hooks overlap the rail, photo-card shoulders meet the hanger bar,
    caption sits directly under the centered jacket. */
-.coverflow-wrap{position:absolute;inset:0;display:flex;flex-direction:column;z-index:2}
+.coverflow-wrap{position:absolute;inset:0;display:flex;flex-direction:column;z-index:2;padding-bottom:max(calc(var(--u) * 3.6),76px)}
 .rail{
   position:absolute;top:calc(var(--u) * 9.5);left:6%;right:6%;height:calc(var(--u) * .55);border-radius:99px;z-index:1;pointer-events:none;
   background:linear-gradient(to bottom,#3A3A40,#17171B);
@@ -418,7 +459,7 @@ img,svg{display:block}
   transition:left .4s var(--ease),width .4s var(--ease);
 }
 .drag-hint{
-  position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:29;
+  position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:29;pointer-events:none;
   margin:0;font-size:12px;color:var(--muted);font-weight:700;transition:opacity .3s var(--ease);
   animation:floaty 2.6s ease-in-out infinite;
 }
@@ -442,7 +483,15 @@ body.overlay-open .pill-nav,body.overlay-open .drag-hint,body.overlay-open .filt
 .newsletter-msg{margin:0;font-size:13px;font-weight:700;min-height:18px}
 .newsletter-msg.ok{color:#2E7D4F}
 .newsletter-msg.err{color:#C0392B}
-.footer-note{margin:0;color:var(--muted);font-size:12.5px}
+/* Newsletter modal (header envelope button) */
+.newsletter-modal{text-align:center}
+.newsletter-modal .newsletter-label-text{margin:0 0 14px;color:#3C4046;font-size:14px;font-weight:700}
+.newsletter-modal .newsletter-row{justify-content:center;flex-wrap:wrap}
+.newsletter-modal .newsletter-msg{margin-top:10px}
+.footer-brand{display:flex;align-items:center;gap:8px}
+.footer-logo{width:36px;height:24px}
+.footer-brand-name{font-weight:800;font-size:15px}
+.footer-note{margin:0;color:var(--muted);font-size:12.5px;text-align:center}
 
 /* ---------- Overlays / modals / drawer ---------- */
 .overlay{position:fixed;inset:0;z-index:100;background:rgba(17,19,25,.62);backdrop-filter:blur(7px)}
@@ -488,7 +537,7 @@ body.overlay-open .pill-nav,body.overlay-open .drag-hint,body.overlay-open .filt
 .detail-nav:hover{background:var(--ink);color:#fff}
 .detail-counter{
   position:absolute;bottom:12px;inset-inline-start:14px;font-size:12px;font-weight:800;
-  color:var(--muted);letter-spacing:.08em;
+  color:var(--muted);letter-spacing:.08em;z-index:4;
 }
 .heart-btn{
   position:absolute;top:12px;inset-inline-start:12px;width:38px;height:38px;border-radius:50%;
@@ -667,7 +716,13 @@ body.overlay-open .pill-nav,body.overlay-open .drag-hint,body.overlay-open .filt
   .tile{padding:5px 4px 4px}
   .form-grid{grid-template-columns:1fr}
   .header-start,.header-end{min-width:80px}
-  .brand-text{font-size:15px}
+  .icon-btn{width:38px;height:38px}
+  .lang-btn{height:38px;padding:0 10px}
+  .wall-sign{top:calc(var(--u) * 6.8)}
+  .wall-sign.big{top:calc(var(--u) * 5.6)}
+  .brand{min-width:140px}
+  .brand-logo{width:38px;height:25px}
+  .brand-name{font-size:16px}
   .detail-visual{min-height:240px}
   .detail-body{padding-inline-end:22px}
   .suggest-row{grid-template-columns:repeat(3,1fr)}
@@ -676,4 +731,44 @@ body.overlay-open .pill-nav,body.overlay-open .drag-hint,body.overlay-open .filt
   *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
   .wall-chip,.drag-hint{animation:none}
   .tile:hover .ph-img,.tile:focus-visible .ph-img{transform:none}
+}
+
+/* Latin wordmark keeps the wide-tracked italic treatment in EN mode
+   (letter-spacing applies to Latin only; Arabic joining stays intact). */
+[dir="ltr"] .sign-name{font-style:italic;letter-spacing:.24em}
+[dir="ltr"] .footer-brand-name{font-style:italic;letter-spacing:.12em}
+
+/* 3D badge on model-backed tiles */
+.badge-3d{
+  position:absolute;top:calc(var(--u) * .5);inset-inline-end:calc(var(--u) * 2.9);z-index:2;
+  background:var(--ink);color:#fff;font-weight:800;font-size:calc(var(--u) * .62);
+  border-radius:99px;padding:.18em .7em;letter-spacing:.06em;pointer-events:none;
+}
+
+/* Real 3D viewer inside the product modal */
+.detail-visual{position:relative}
+.detail-3d{
+  position:absolute;inset:0;z-index:3;border-radius:18px;overflow:hidden;
+  background:radial-gradient(85% 85% at 50% 40%,#FBFBFC,#E9EBEF 78%);
+  box-shadow:inset 0 0 0 1px rgba(20,24,32,.08);
+}
+.detail-3d canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab;transition:opacity .3s var(--ease)}
+.detail-3d canvas:active{cursor:grabbing}
+.detail-3d-loading{
+  position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;
+  align-items:center;justify-content:center;color:var(--muted);font-weight:700;font-size:13px;
+  background:rgba(244,245,247,.55);
+}
+.detail-3d-loading .shimmer-bar{
+  width:46%;height:8px;border-radius:99px;overflow:hidden;position:relative;background:#E2E5EB;
+}
+.detail-3d-loading .shimmer-bar::after{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.85) 50%,transparent 70%);
+  background-size:220% 100%;animation:shimmer 1s linear infinite;
+}
+.detail-3d-hint{
+  position:absolute;bottom:10px;left:50%;transform:translateX(-50%);white-space:nowrap;
+  background:rgba(20,20,20,.72);color:#fff;font-size:12px;font-weight:700;
+  border-radius:99px;padding:5px 14px;pointer-events:none;
 }

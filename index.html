@@ -3,19 +3,39 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>أطلس ATLAS — متجر شتاء ٢٠٢٦ ثلاثي الأبعاد</title>
-<meta name="description" content="متجر أطلس التفاعلي: ادخل غرفة عرض ثلاثية الأبعاد، لف بين جدران الملابس والكابات والشنط والأحذية، وجرّب تجربة تسوق كاملة.">
+<title>متجر رؤية VR — متجر شتاء ٢٠٢٦ ثلاثي الأبعاد</title>
+<meta name="description" content="متجر رؤية VR التفاعلي: ادخل غرفة عرض ثلاثية الأبعاد، امشِ بين جدران الملابس والكابات والشنط والأحذية، وجرّب منتجات حقيقية بمجسمات 3D.">
+<meta name="theme-color" content="#141414">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2714%27%20fill%3D%27%23141414%27%2F%3E%3Cg%20transform%3D%27translate%286%2015%29%20scale%28.72%29%27%3E%3Crect%20x%3D%270%27%20y%3D%2721.5%27%20width%3D%279%27%20height%3D%277%27%20rx%3D%273.5%27%20fill%3D%27%23FFFFFF%27%2F%3E%3Crect%20x%3D%2763%27%20y%3D%2721.5%27%20width%3D%279%27%20height%3D%277%27%20rx%3D%273.5%27%20fill%3D%27%23FFFFFF%27%2F%3E%3Cpath%20fill%3D%27%23FFFFFF%27%20fill-rule%3D%27evenodd%27%20d%3D%27M22%2010H50a14%2014%200%200%201%2014%2014v4a12%2012%200%200%201-12%2012h-6.5a9.5%209.5%200%200%200-19%200H20a12%2012%200%200%201-12-12v-4a14%2014%200%200%201%2014-14ZM15%2025Q24.5%2016.5%2034%2025Q24.5%2033.5%2015%2025ZM38%2025Q47.5%2016.5%2057%2025Q47.5%2033.5%2038%2025Z%27%2F%3E%3Ccircle%20cx%3D%2724.5%27%20cy%3D%2725%27%20r%3D%273.4%27%20fill%3D%27%23C75B2B%27%2F%3E%3Ccircle%20cx%3D%2747.5%27%20cy%3D%2725%27%20r%3D%273.4%27%20fill%3D%27%23C75B2B%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 <link rel="preconnect" href="https://images.pexels.com">
 <link rel="preconnect" href="https://images.unsplash.com">
-<link rel="stylesheet" href="styles.css?v=3">
+<link rel="stylesheet" href="styles.css?v=6">
+<script type="importmap">
+{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}
+</script>
 </head>
 <body>
+
+<!-- Roeia VR logo mark: VR headset whose two lenses are eyes (رؤية = vision).
+     Body inherits currentColor; pupils carry the burnt-orange accent.
+     Add class "reversed" on any .logo-svg for the white-on-dark variant. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="roeia-mark" viewBox="0 0 72 48">
+      <rect class="lm-body" x="0" y="21.5" width="9" height="7" rx="3.5"/>
+      <rect class="lm-body" x="63" y="21.5" width="9" height="7" rx="3.5"/>
+      <path class="lm-body" fill-rule="evenodd" d="M22 10H50a14 14 0 0 1 14 14v4a12 12 0 0 1-12 12h-6.5a9.5 9.5 0 0 0-19 0H20a12 12 0 0 1-12-12v-4a14 14 0 0 1 14-14ZM15 25Q24.5 16.5 34 25Q24.5 33.5 15 25ZM38 25Q47.5 16.5 57 25Q47.5 33.5 38 25Z"/>
+      <circle class="lm-pupil" cx="24.5" cy="25" r="3.4"/>
+      <circle class="lm-pupil" cx="47.5" cy="25" r="3.4"/>
+    </symbol>
+  </defs>
+</svg>
 
 <!-- Intro loader -->
 <div id="loader" class="loader" aria-hidden="true">
   <div class="loader-inner">
-    <div class="logo-mark" id="loaderLogo"></div>
-    <div class="loader-name">ATLAS</div>
+    <svg class="logo-svg loader-logo" viewBox="0 0 72 48" aria-hidden="true"><use href="#roeia-mark" width="72" height="48"/></svg>
+    <div class="loader-name"><span data-i18n="brandName">رؤية</span><span class="vr-pill" aria-hidden="true">VR</span></div>
     <div class="loader-line"><span id="loaderBar"></span></div>
     <div class="loader-caption" data-i18n="loading">بنجهز المتجر…</div>
     <div class="loader-retry" id="loaderRetry" hidden>
@@ -32,19 +52,19 @@
   function dismiss(withRetry) {
     var l = document.getElementById("loader");
     if (!l || l.classList.contains("done")) return;
-    if (withRetry && !window.__atlasInitDone) {
+    if (withRetry && !window.__roeiaInitDone) {
       var r = document.getElementById("loaderRetry");
       if (r) r.hidden = false;
       var c = l.querySelector(".loader-caption");
       if (c) c.textContent = "بنجهز المتجر…";
       return;
     }
-    if (window.__atlasLoaderTimer) clearTimeout(window.__atlasLoaderTimer);
+    if (window.__roeiaLoaderTimer) clearTimeout(window.__roeiaLoaderTimer);
     l.classList.add("done");
     setTimeout(function () { if (l.parentNode) l.remove(); }, 600);
   }
-  window.__atlasDismissLoader = dismiss;
-  window.__atlasLoaderTimer = setTimeout(function () { dismiss(true); }, 4000);
+  window.__roeiaDismissLoader = dismiss;
+  window.__roeiaLoaderTimer = setTimeout(function () { dismiss(true); }, 4000);
   window.addEventListener("error", function () { dismiss(true); });
 })();
 </script>
@@ -57,12 +77,18 @@
     </button>
     <button id="langBtn" class="lang-btn" type="button">EN</button>
   </div>
-  <div class="brand" id="brandHome" role="button" tabindex="0" aria-label="ATLAS">
-    <span class="logo-mark small" id="headerLogo"></span>
-    <span class="brand-text">ATLAS</span>
+  <div class="brand" id="brandHome" role="button" tabindex="0" aria-label="متجر رؤية VR — Roeia VR Store">
+    <span class="brand-lockup">
+      <svg class="logo-svg brand-logo" viewBox="0 0 72 48" role="img" aria-label="متجر رؤية VR — Roeia VR Store"><use href="#roeia-mark" width="72" height="48"/></svg>
+      <span class="brand-name" data-i18n="brandName">رؤية</span>
+      <span class="vr-pill" aria-hidden="true">VR</span>
+    </span>
     <span class="brand-sub" data-i18n="storeWord">متجر</span>
   </div>
   <div class="header-end">
+    <button id="newsletterBtn" class="icon-btn" type="button" aria-label="النشرة البريدية" title="النشرة البريدية">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 7.5l8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
     <button id="wishlistBtn" class="icon-btn" type="button" aria-label="المفضلة">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5C6 16.5 3 13.3 3 9.6 3 7 5 5 7.5 5c1.7 0 3.4 1 4.5 2.6C13.1 6 14.8 5 16.5 5 19 5 21 7 21 9.6c0 3.7-3 6.9-9 10.9z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
       <span class="badge" id="wishlistBadge" hidden>0</span>
@@ -82,7 +108,7 @@
       <section class="wall wall-caps" data-wall="caps" aria-label="كابات"></section>
       <section class="wall wall-shoes" data-wall="shoes" aria-label="أحذية"></section>
       <section class="wall wall-bags" data-wall="bags" aria-label="شنط"></section>
-      <div class="floor" aria-hidden="true"><span class="floor-logo">ATLAS</span></div>
+      <div class="floor" aria-hidden="true"><svg class="logo-svg floor-logo" viewBox="0 0 72 48" aria-hidden="true"><use href="#roeia-mark" width="72" height="48"/></svg></div>
       <div class="ceiling" aria-hidden="true"></div>
       <div class="pillar p-ne" aria-hidden="true"></div>
       <div class="pillar p-nw" aria-hidden="true"></div>
@@ -99,7 +125,7 @@
 
   <!-- Hero overlay (overview) -->
   <div class="hero" id="hero">
-    <p class="eyebrow" data-i18n="heroEyebrow">شتاء ٢٠٢٦ · المتجر</p>
+    <p class="eyebrow" data-i18n="heroEyebrow">شتاء ٢٠٢٦ · متجر رؤية VR</p>
     <h1 class="hero-title" data-i18n="heroTitle">ادخل. اتفرج. جرّب.</h1>
     <p class="hero-text" data-i18n="heroText">اسحب عشان تلف في الغرفة، أو اختار جدار. كل قطعة تقدر تفتحها، تختار مقاسها، وتضيفها للسلة.</p>
     <button class="cta-btn" id="heroCta" type="button"><span data-i18n="heroCta">ابدأ بالملابس</span><span class="cta-arrow" aria-hidden="true">←</span></button>
@@ -155,7 +181,11 @@
     </div>
     <p class="newsletter-msg" id="newsletterMsg" role="status"></p>
   </form>
-  <p class="footer-note"><span data-i18n="footerNote">أطلس — متجر استعراضي من أعمال شركة رؤية</span> · ATLAS © 2026</p>
+  <div class="footer-brand">
+    <svg class="logo-svg footer-logo" viewBox="0 0 72 48" aria-hidden="true"><use href="#roeia-mark" width="72" height="48"/></svg>
+    <span class="footer-brand-name" data-i18n="brandFull">متجر رؤية VR</span>
+  </div>
+  <p class="footer-note"><span data-i18n="footerNote">متجر رؤية VR — متجر استعراضي من أعمال شركة رؤية</span> · ROEIA VR © 2026</p>
 </footer>
 
 <!-- Product detail modal -->
@@ -164,11 +194,16 @@
     <button class="sheet-close" id="detailClose" type="button" aria-label="إغلاق">×</button>
     <div class="detail-visual">
       <div class="detail-art" id="detailArt"></div>
+      <div class="detail-3d" id="detail3d" hidden>
+        <canvas id="detail3dCanvas" aria-label="3D"></canvas>
+        <div class="detail-3d-loading" id="detail3dLoading" hidden><span class="shimmer-bar"></span><span data-i18n="loading3d">بنجهز العرض ثلاثي الأبعاد…</span></div>
+        <p class="detail-3d-hint" id="detail3dHint" data-i18n="view3dHint">اسحب للتدوير · قرّب بإصبعين أو العجلة</p>
+      </div>
       <span class="detail-counter" id="detailCounter"></span>
       <button class="heart-btn" id="detailHeart" type="button" aria-label="المفضلة"></button>
     </div>
-    <button class="detail-nav prev" id="detailPrev" type="button" aria-label="السابق">‹</button>
-    <button class="detail-nav next" id="detailNext" type="button" aria-label="التالي">›</button>
+    <button class="detail-nav prev" id="detailPrev" type="button" aria-label="السابق">›</button>
+    <button class="detail-nav next" id="detailNext" type="button" aria-label="التالي">‹</button>
     <div class="detail-body">
       <div class="detail-head">
         <h2 id="detailName"></h2>
@@ -197,6 +232,22 @@
         <button class="cta-btn grow" id="addToCartBtn" type="button" data-i18n="addToCart">أضف إلى السلة</button>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- Newsletter modal -->
+<div class="overlay center" id="newsletterOverlay" hidden>
+  <div class="modal-card newsletter-modal" role="dialog" aria-modal="true" aria-labelledby="newsletterTitle">
+    <button class="sheet-close" id="newsletterClose" type="button" aria-label="إغلاق">×</button>
+    <h2 id="newsletterTitle" data-i18n="newsletterTitle">النشرة البريدية</h2>
+    <p class="newsletter-label-text" data-i18n="newsletterLabel">اشترك ليصلك جديد الشتاء</p>
+    <form class="newsletter" id="newsletterModalForm" novalidate>
+      <div class="newsletter-row">
+        <input id="newsletterModalEmail" type="email" inputmode="email" autocomplete="email" placeholder="name@mail.com">
+        <button class="cta-btn small" type="submit" data-i18n="newsletterBtn">اشترك</button>
+      </div>
+      <p class="newsletter-msg" id="newsletterModalMsg" role="status"></p>
+    </form>
   </div>
 </div>
 
@@ -339,7 +390,8 @@
 <div class="confetti-wrap" id="confettiWrap" aria-hidden="true"></div>
 <div class="fly-layer" id="flyLayer" aria-hidden="true"></div>
 
-<script src="data.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="data.js?v=6"></script>
+<script src="app.js?v=6"></script>
+<script type="module" src="viewer3d.js?v=6"></script>
 </body>
 </html>
