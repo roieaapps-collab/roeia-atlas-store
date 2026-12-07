@@ -26,7 +26,7 @@
       wishlistEmpty: "ما فيش قطع في المفضلة بعد. دوس القلب على أي قطعة تعجبك.",
       subtotal: "المجموع الفرعي", shipping: "الشحن", total: "الإجمالي", free: "مجاني",
       checkout: "إتمام الطلب", moveToCart: "انقل للسلة", remove: "حذف",
-      shipFreeMsg: "شحنك مجاني", shipLeftMsg: "باقي {x} على الشحن المجاني",
+      shipFreeMsg: "شحنك مجاني (طلبك فوق ٣٠٠ ر.س)", shipLeftMsg: "باقي {x} على الشحن المجاني (فوق ٣٠٠ ر.س)", suggestTitle: "قد تعجبك أيضًا",
       checkoutTitle: "إتمام الطلب", fName: "الاسم الكامل", fPhone: "رقم الجوال",
       fCity: "المدينة", cityPick: "اختر المدينة", fAddress: "العنوان", fPayment: "طريقة الدفع",
       payMada: "مدى", payCard: "بطاقة ائتمانية", payCod: "عند الاستلام",
@@ -65,7 +65,7 @@
       wishlistEmpty: "Nothing in your wishlist yet. Tap the heart on any piece you like.",
       subtotal: "Subtotal", shipping: "Shipping", total: "Total", free: "Free",
       checkout: "Checkout", moveToCart: "Move to cart", remove: "Remove",
-      shipFreeMsg: "Your shipping is free", shipLeftMsg: "{x} away from free shipping",
+      shipFreeMsg: "Your shipping is free (orders over SAR 300)", shipLeftMsg: "{x} away from free shipping (over SAR 300)", suggestTitle: "You may also like",
       checkoutTitle: "Checkout", fName: "Full name", fPhone: "Mobile number",
       fCity: "City", cityPick: "Choose a city", fAddress: "Address", fPayment: "Payment method",
       payMada: "mada", payCard: "Credit card", payCod: "Cash on delivery",
@@ -87,7 +87,6 @@
   var state = {
     lang: localStorage.getItem("atlas_lang") || "ar",
     view: "overview",
-    rotation: 28,
     targetWall: null,
     cart: [],
     wishlist: [],
@@ -104,8 +103,6 @@
   var COLORS = window.ATLAS_COLORS;
   var CATS = window.ATLAS_CATEGORIES;
   var FREE_SHIP = 300, SHIP_FEE = 29;
-  var WALL_ANGLES = { clothing: 0, caps: -90, bags: 180, shoes: 90 };
-  var OVERVIEW_ANGLE = 28;
 
   function t(key) { return (T[state.lang] && T[state.lang][key]) || T.ar[key] || key; }
   function $(id) { return document.getElementById(id); }
@@ -115,7 +112,7 @@
   function pDesc(p) { return state.lang === "ar" ? p.descAr : p.descEn; }
   function colorName(c) { var v = COLORS[c]; return v ? (state.lang === "ar" ? v[1] : v[2]) : c; }
   function colorHex(c) { return COLORS[c] ? COLORS[c][0] : "#999"; }
-  function sizeLabel(s) { return s === "مقاس واحد" ? t("oneSize") : s; }
+  function sizeLabel(s) { return s === "مقاس واحد" ? t("oneSize") : fmtNum(s); }
   function fmtNum(n) {
     var s = String(n);
     if (state.lang === "ar") {
@@ -152,11 +149,13 @@
         '<path d="M62 140 h22 v16 h-22 z M116 140 h22 v16 h-22 z" fill="' + d + '" opacity=".7"/>' +
         '<path d="M84 30 q16 -14 32 0 l-4 12 q-12 -8 -24 0 z" fill="' + l + '"/>';
     } else if (kind === "cap") {
-      s = '<path d="M38 118 Q42 62 100 58 Q158 62 162 118 Z" fill="' + c + '"/>' +
-        '<path d="M100 58 L100 118 M66 66 Q60 92 62 118 M134 66 Q140 92 138 118" stroke="' + d + '" stroke-width="3" fill="none" opacity=".6"/>' +
-        '<ellipse cx="100" cy="56" rx="9" ry="5" fill="' + d + '"/>' +
-        '<path d="M22 118 Q100 100 178 118 Q182 132 164 134 Q100 122 36 134 Q18 132 22 118 Z" fill="' + d + '"/>' +
-        '<circle cx="100" cy="92" r="9" fill="' + l + '"/>';
+      // Baseball cap, front view: domed crown + curved front brim.
+      s = '<path d="M44 112 Q48 54 100 50 Q152 54 156 112 Z" fill="' + c + '"/>' +
+        '<path d="M100 50 L100 112 M68 58 Q62 84 64 112 M132 58 Q138 84 136 112" stroke="' + d + '" stroke-width="3" fill="none" opacity=".55"/>' +
+        '<ellipse cx="100" cy="48" rx="10" ry="5.5" fill="' + d + '"/>' +
+        '<path d="M30 112 Q100 130 170 112 Q178 126 160 132 Q100 146 40 132 Q22 126 30 112 Z" fill="' + d + '"/>' +
+        '<path d="M44 118 Q100 132 156 118" stroke="' + l + '" stroke-width="3" fill="none" opacity=".7"/>' +
+        '<circle cx="100" cy="88" r="9" fill="' + l + '"/>';
     } else if (kind === "beanie") {
       s = '<circle cx="100" cy="38" r="14" fill="' + l + '"/>' +
         '<path d="M42 118 Q46 58 100 54 Q154 58 158 118 Z" fill="' + c + '"/>' +
@@ -166,8 +165,10 @@
     } else if (kind === "boot") {
       s = '<path d="M58 30 L58 118 Q58 130 44 136 Q30 142 30 152 L30 160 L172 160 Q172 146 158 140 L120 128 Q106 122 104 104 L102 30 Z" fill="' + c + '"/>' +
         '<rect x="30" y="158" width="142" height="14" rx="5" fill="' + ink + '"/>' +
-        '<path d="M58 52 L102 52 M58 72 L102 72 M58 92 L103 92" stroke="' + l + '" stroke-width="4" stroke-linecap="round"/>' +
-        '<path d="M104 104 Q130 118 158 132" stroke="' + d + '" stroke-width="4" fill="none"/>' +
+        '<path d="M64 50 L96 50 M64 68 L97 68 M64 86 L99 86" stroke="' + l + '" stroke-width="4" stroke-linecap="round"/>' +
+        '<circle cx="62" cy="50" r="2.6" fill="' + d + '"/><circle cx="98" cy="50" r="2.6" fill="' + d + '"/>' +
+        '<circle cx="62" cy="68" r="2.6" fill="' + d + '"/><circle cx="99" cy="68" r="2.6" fill="' + d + '"/>' +
+        '<circle cx="62" cy="86" r="2.6" fill="' + d + '"/><circle cx="100" cy="86" r="2.6" fill="' + d + '"/>' +
         '<rect x="52" y="24" width="56" height="12" rx="6" fill="' + d + '"/>';
     } else if (kind === "sneaker") {
       s = '<path d="M26 138 Q26 122 48 116 L84 104 Q96 84 112 78 L140 92 Q166 104 176 122 L176 138 Z" fill="' + c + '"/>' +
@@ -205,66 +206,130 @@
   }
 
   /* ---------------- Room engine ---------------- */
-  var room = $("room"), scene = $("scene"), hero = $("hero"), wallLabels = $("wallLabels");
+  var world = $("world"), scene = $("scene"), hero = $("hero");
   var filterBar = $("filterBar"), filterEmpty = $("filterEmpty");
-  var vel = 0, dragging = false, lastX = 0, lastT = 0, animId = null, flyAnim = null;
+  var HALF = 1600;
+  var WALK_ORDER = ["overview", "bags", "clothing", "caps", "shoes"];
+  var STATION_YAW = { overview: -135, bags: -90, clothing: 0, caps: 90, shoes: 180 };
+  var cam = { x: 900, y: 0, z: -900, yaw: -160, pitch: 0 };
+  var lookYaw = 0, lookPitch = 0, bobY = 0;
+  var stations = {};
+  var walking = false, walkAnim = null, settleAnim = null;
+  var dragActive = false, dragMoved = false, startX = null, startY = 0, lastX = 0, lastY = 0, lastT = 0;
+  var yawVel = 0, overshoot = 0;
+  var DRAG_THRESHOLD = 6, LOOK_LIMIT = 35;
 
   function normAngle(a) { a = ((a % 360) + 360) % 360; return a > 180 ? a - 360 : a; }
-  function applyRotation() {
-    room.style.transform = "translateZ(calc(var(--wall-w) / -2)) rotateY(" + state.rotation + "deg)";
-  }
-  function nearestWall(angle) {
-    var best = "clothing", bestD = 1e9;
-    Object.keys(WALL_ANGLES).forEach(function (w) {
-      var d = Math.abs(normAngle(angle - WALL_ANGLES[w]));
-      if (d < bestD) { bestD = d; best = w; }
-    });
-    return best;
-  }
-  function easeOutCubic(x) { return 1 - Math.pow(1 - x, 3); }
+  function easeInOut(x) { return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
-  function flyTo(angle, view, done) {
-    if (flyAnim) cancelAnimationFrame(flyAnim);
-    state.view = view;
-    updateChrome();
+  function layoutRoom() {
+    var vw = scene.clientWidth || window.innerWidth;
+    var vh = scene.clientHeight || window.innerHeight;
+    var WW = Math.round(clamp(vw * 1.9, 880, 1700));
+    var WH = Math.round(WW * 0.68);
+    var P = Math.round(clamp(vw * 0.95, 520, 1100));
+    var root = document.documentElement.style;
+    root.setProperty("--wall-w", WW + "px");
+    root.setProperty("--wall-h", WH + "px");
+    root.setProperty("--half", HALF + "px");
+    root.setProperty("--u", (WW / 100) + "px");
+    scene.style.perspective = P + "px";
+    var dW = WW * P / (vw * 0.97);
+    if (vw < 640) dW = WW * P / (vw * 1.45); // stand closer on phones; look-drag reveals wall edges
+    var dH = WH * P / (vh * 0.9);
+    var d = clamp(Math.max(dW, dH), 850, 2900);
+    stations = {
+      overview: { x: HALF * 0.4, y: 0, z: -HALF * 0.4, yaw: STATION_YAW.overview },
+      clothing: { x: 0, y: 0, z: -HALF + d, yaw: 0 },
+      caps: { x: HALF - d, y: 0, z: 0, yaw: 90 },
+      shoes: { x: 0, y: 0, z: HALF - d, yaw: 180 },
+      bags: { x: -HALF + d, y: 0, z: 0, yaw: -90 }
+    };
+    if (!walking) {
+      var st = stations[state.view] || stations.overview;
+      cam.x = st.x; cam.y = st.y; cam.z = st.z; cam.yaw = st.yaw;
+    }
+    applyCam();
+  }
+  function applyCam() {
+    world.style.transform =
+      "rotateX(" + (cam.pitch + lookPitch).toFixed(2) + "deg) " +
+      "rotateY(" + (-(cam.yaw + lookYaw)).toFixed(2) + "deg) " +
+      "translate3d(" + (-cam.x).toFixed(1) + "px," + (-(cam.y + bobY)).toFixed(1) + "px," + (-cam.z).toFixed(1) + "px)";
+  }
+  function setCamToStation(name) {
+    var st = stations[name]; if (!st) return;
+    cam.x = st.x; cam.y = st.y; cam.z = st.z; cam.yaw = st.yaw; cam.pitch = 0;
+    lookYaw = 0; lookPitch = 0; bobY = 0;
+    applyCam();
+  }
+
+  function walkTo(name, done) {
+    var target = stations[name]; if (!target) return;
+    if (walkAnim) cancelAnimationFrame(walkAnim);
+    if (settleAnim) cancelAnimationFrame(settleAnim);
+    state.view = name;
+    if (name !== "overview") hero.classList.add("hidden-hero");
+    filterBar.hidden = true; filterEmpty.hidden = true;
+    updateNav();
     if (reducedMotion) {
-      state.rotation = normAngle(angle); applyRotation(); settleView();
+      walking = false; setCamToStation(name); settleView();
       if (done) done();
       return;
     }
-    var from = state.rotation;
-    var delta = normAngle(angle - from);
-    var dur = 950, start = performance.now(), faded = false;
+    walking = true;
+    var from = { x: cam.x, y: cam.y, z: cam.z, yaw: cam.yaw + lookYaw };
+    lookYaw = 0; lookPitch = 0;
+    // Path control point: midpoint pulled toward room center so the walk arcs through the room.
+    var mx = (from.x + target.x) / 2 * 0.55, mz = (from.z + target.z) / 2 * 0.55;
+    var dist = Math.hypot(target.x - from.x, target.z - from.z);
+    var dur = clamp(900 + dist * 0.24, 900, 1750);
+    var yawDelta = normAngle(target.yaw - from.yaw);
+    var start = performance.now(), faded = false;
     $("sceneShimmer").classList.remove("on"); void $("sceneShimmer").offsetWidth;
     $("sceneShimmer").classList.add("on");
     function step(now) {
       var p = Math.min(1, (now - start) / dur);
-      state.rotation = normAngle(from + delta * easeOutCubic(p));
-      applyRotation();
+      var e = easeInOut(p);
+      var q = 1 - e;
+      cam.x = q * q * from.x + 2 * q * e * mx + e * e * target.x;
+      cam.z = q * q * from.z + 2 * q * e * mz + e * e * target.z;
+      cam.yaw = normAngle(from.yaw + yawDelta * e);
+      bobY = Math.sin(p * Math.PI * 3) * 5 * (1 - p * 0.35);
+      applyCam();
       if (p > 0.42 && !faded) { faded = true; $("sceneFade").classList.add("on"); }
       if (p > 0.62 && faded) { faded = false; $("sceneFade").classList.remove("on"); }
-      if (p < 1) { flyAnim = requestAnimationFrame(step); }
-      else { $("sceneFade").classList.remove("on"); settleView(); if (done) done(); }
+      if (p < 1) { walkAnim = requestAnimationFrame(step); }
+      else {
+        walking = false; bobY = 0;
+        setCamToStation(name);
+        $("sceneFade").classList.remove("on");
+        settleView();
+        if (done) done();
+      }
     }
-    flyAnim = requestAnimationFrame(step);
+    walkAnim = requestAnimationFrame(step);
   }
-  function goToWall(wall) { flyTo(WALL_ANGLES[wall], wall); }
-  function goOverview() { flyTo(OVERVIEW_ANGLE, "overview"); }
+  function goToWall(wall) { walkTo(wall); }
+  function goOverview() { walkTo("overview"); }
+  function walkStep(dir) {
+    var i = WALK_ORDER.indexOf(state.view);
+    if (i < 0) i = 0;
+    var n = WALK_ORDER.length;
+    walkTo(WALK_ORDER[((i + dir) % n + n) % n]);
+  }
 
   function settleView() {
     if (state.view === "overview") {
       hero.classList.remove("hidden-hero");
-      wallLabels.classList.remove("labels-hidden");
       filterBar.hidden = true; filterEmpty.hidden = true;
     } else {
       hero.classList.add("hidden-hero");
-      wallLabels.classList.add("labels-hidden");
       renderFilters();
     }
     updateNav();
   }
-  function updateChrome() { /* immediate chrome sync during flight */ updateNav(); }
-
   function updateNav() {
     var active = state.view;
     document.querySelectorAll(".pill").forEach(function (p) {
@@ -279,86 +344,82 @@
     }
   }
 
-  /* Drag to turn */
+  /* Drag = look around from the current station (yaw ±35°, pitch ±8°).
+     A long drag past the look limit walks to the adjacent station.
+     Clicks are distinguished by a movement threshold: no pointer capture
+     is taken until the threshold is crossed, so plain clicks on tiles and
+     buttons fire natively and open products. */
   scene.addEventListener("pointerdown", function (e) {
-    if (e.target.closest(".cf-item,.tile,.wall-label,.pill-nav,.filter-bar,button")) return;
-    dragging = true; vel = 0; lastX = e.clientX; lastT = performance.now();
-    scene.classList.add("dragging"); scene.setPointerCapture(e.pointerId);
-    if (flyAnim) cancelAnimationFrame(flyAnim);
-    if (animId) cancelAnimationFrame(animId);
+    if (walking) return;
+    if (e.target.closest(".pill-nav,.filter-bar,.hero")) return;
+    startX = e.clientX; startY = e.clientY; lastX = e.clientX; lastY = e.clientY;
+    lastT = performance.now(); dragActive = false; dragMoved = false; yawVel = 0; overshoot = 0;
+    if (settleAnim) cancelAnimationFrame(settleAnim);
   });
   scene.addEventListener("pointermove", function (e) {
-    if (!dragging) return;
-    var now = performance.now(), dx = e.clientX - lastX;
-    var dt = Math.max(1, now - lastT);
-    var dirSign = state.lang === "ar" ? 1 : 1;
-    state.rotation = normAngle(state.rotation + dx * 0.22 * dirSign);
-    vel = (dx * 0.22) / dt * 16;
-    lastX = e.clientX; lastT = now;
-    applyRotation();
-    syncViewFromRotation();
+    if (startX === null || e.buttons === 0 || walking) return;
+    var dx = e.clientX - lastX, dy = e.clientY - lastY;
+    var totalDx = e.clientX - startX, totalDy = e.clientY - startY;
+    if (!dragActive) {
+      if (Math.abs(totalDx) < DRAG_THRESHOLD && Math.abs(totalDy) < DRAG_THRESHOLD) return;
+      dragActive = true; dragMoved = true;
+      scene.classList.add("dragging");
+      try { scene.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+    var now = performance.now(), dt = Math.max(1, now - lastT);
+    var dYaw = -dx * 0.07;
+    var newLook = lookYaw + dYaw;
+    if (newLook > LOOK_LIMIT) { overshoot += (newLook - LOOK_LIMIT) / 0.07; newLook = LOOK_LIMIT; }
+    else if (newLook < -LOOK_LIMIT) { overshoot += (-LOOK_LIMIT - newLook) / 0.07; newLook = -LOOK_LIMIT; }
+    else overshoot = Math.max(0, overshoot - Math.abs(dx));
+    yawVel = dYaw / dt;
+    lookYaw = newLook;
+    lookPitch = clamp(lookPitch + dy * 0.04, -8, 8);
+    lastX = e.clientX; lastY = e.clientY; lastT = now;
+    applyCam();
+    if (overshoot > 130) {
+      var dir = lookYaw > 0 ? 1 : -1;
+      startX = null; dragActive = false;
+      scene.classList.remove("dragging");
+      walkStep(dir);
+    }
   });
   function endDrag() {
-    if (!dragging) return;
-    dragging = false; scene.classList.remove("dragging");
-    if (reducedMotion) { snapRoom(); return; }
-    function inertia() {
-      if (Math.abs(vel) < 0.12) { snapRoom(); return; }
-      state.rotation = normAngle(state.rotation + vel);
-      vel *= 0.93; applyRotation(); syncViewFromRotation();
-      animId = requestAnimationFrame(inertia);
+    if (startX === null) return;
+    var wasDrag = dragActive;
+    startX = null; dragActive = false;
+    scene.classList.remove("dragging");
+    if (!wasDrag || walking) return; // plain click: native handlers take it
+    // A fast flick toward a look edge walks to the adjacent station.
+    if (Math.abs(yawVel) > 0.22 && Math.abs(lookYaw) > 20) {
+      walkStep(lookYaw > 0 ? 1 : -1);
+      return;
     }
-    animId = requestAnimationFrame(inertia);
+    settleLook();
+  }
+  function settleLook() {
+    if (reducedMotion) { lookYaw = 0; lookPitch = 0; applyCam(); return; }
+    var fromYaw = lookYaw, fromPitch = lookPitch, start = performance.now(), dur = 420;
+    function step(now) {
+      var p = Math.min(1, (now - start) / dur);
+      var e = 1 - Math.pow(1 - p, 3);
+      lookYaw = fromYaw * (1 - e); lookPitch = fromPitch * (1 - e);
+      applyCam();
+      if (p < 1) settleAnim = requestAnimationFrame(step);
+    }
+    settleAnim = requestAnimationFrame(step);
   }
   scene.addEventListener("pointerup", endDrag);
   scene.addEventListener("pointercancel", endDrag);
 
-  function snapRoom() {
-    var wall = nearestWall(state.rotation);
-    var dWall = Math.abs(normAngle(state.rotation - WALL_ANGLES[wall]));
-    var dOver = Math.abs(normAngle(state.rotation - OVERVIEW_ANGLE));
-    if (dOver < 16 && dOver <= dWall) { goOverview(); }
-    else if (dWall < 42) { goToWall(wall); }
-    else { state.view = wall; settleView(); }
-  }
-  function syncViewFromRotation() {
-    var dOver = Math.abs(normAngle(state.rotation - OVERVIEW_ANGLE));
-    if (dOver > 22 && state.view === "overview") {
-      state.view = nearestWall(state.rotation);
-      hero.classList.add("hidden-hero");
-      wallLabels.classList.add("labels-hidden");
-      renderFilters(); updateNav();
-    } else if (dOver <= 22 && state.view !== "overview" && !dragging) {
-      /* settled by snapRoom */
-    }
-    updateNavSoft();
-  }
-  function updateNavSoft() {
-    var w = state.view === "overview" ? "overview" : nearestWall(state.rotation);
-    document.querySelectorAll(".pill").forEach(function (p) {
-      p.classList.toggle("active", p.dataset.nav === w);
-    });
-    var btn = document.querySelector('.pill[data-nav="' + w + '"]');
-    var slider = $("pillSlider"), nav = $("pillNav");
-    if (btn && slider && nav) {
-      var nr = nav.getBoundingClientRect(), br = btn.getBoundingClientRect();
-      slider.style.left = (br.left - nr.left) + "px";
-      slider.style.width = br.width + "px";
-    }
-  }
-
   var wheelLock = false;
   scene.addEventListener("wheel", function (e) {
     e.preventDefault();
-    if (wheelLock) return;
+    if (wheelLock || walking) return;
     var d = e.deltaY + e.deltaX;
     if (Math.abs(d) < 8) return;
-    wheelLock = true; setTimeout(function () { wheelLock = false; }, 420);
-    var order = ["clothing", "caps", "bags", "shoes"];
-    var cur = state.view === "overview" ? "clothing" : state.view;
-    var i = order.indexOf(cur);
-    i = (i + (d > 0 ? 1 : -1) + order.length) % order.length;
-    goToWall(order[i]);
+    wheelLock = true; setTimeout(function () { wheelLock = false; }, 500);
+    walkStep(d > 0 ? 1 : -1);
   }, { passive: false });
 
   document.querySelectorAll(".pill").forEach(function (p) {
@@ -387,22 +448,37 @@
   }
   function tileHTML(p) {
     var dot = p.stock === "ok" ? "" : (p.stock === "low" ? " low" : " out");
-    return '<div class="tile' + (p.stock === "out" ? " soldout" : "") + '" tabindex="0" role="button" data-open="' + p.id + '" aria-label="' + pName(p) + '">' +
-      '<span class="stock-dot' + dot + '"></span>' + heartBtnHTML(p) +
-      art(p.kind, p.colors[0]) +
-      '<span class="tile-name">' + pName(p) + " · " + fmtPrice(p.price) + "</span></div>";
+    return '<div class="tile-wrap' + (p.stock === "out" ? " soldout" : "") + '">' +
+      '<button class="tile" type="button" data-open="' + p.id + '" aria-label="' + pName(p) + '">' +
+      '<span class="stock-dot' + dot + '"></span>' +
+      '<span class="tile-art">' + art(p.kind, p.colors[0]) + "</span>" +
+      '<span class="tile-meta"><span class="tile-name">' + pName(p) + '</span>' +
+      '<span class="tile-price">' + fmtPrice(p.price) + "</span></span></button>" +
+      heartBtnHTML(p) + "</div>";
+  }
+  function wallChipHTML(cat) {
+    var c = CATS.find(function (x) { return x.id === cat; });
+    var n = catProducts(cat).length;
+    return '<button class="wall-chip" type="button" data-chip="' + cat + '">' +
+      (state.lang === "ar" ? c.ar : c.en) +
+      ' <span class="count">' + fmtNum(n) + " " + t("pieces") + '</span><span aria-hidden="true">' + (state.lang === "ar" ? "←" : "→") + "</span></button>";
+  }
+  function bindChips(wall) {
+    wall.querySelectorAll("[data-chip]").forEach(function (b) {
+      b.addEventListener("click", function () { goToWall(b.dataset.chip); });
+    });
   }
   function renderGridWall(cat) {
     var wall = document.querySelector('.wall[data-wall="' + cat + '"]');
     var list = filteredProducts(cat);
     var boardClass = cat === "caps" ? "pegboard" : (cat === "shoes" ? "metal-grid" : "cubbies");
-    var gridClass = cat === "caps" ? "grid-caps" : (cat === "shoes" ? "grid-shoes" : "grid-bags");
-    var catName = CATS.find(function (c) { return c.id === cat; });
-    wall.innerHTML = '<div class="wall-sign">' + t("wallSign") + '</div>' +
-      '<div class="wall-title">' + (state.lang === "ar" ? catName.ar : catName.en) + "</div>" +
-      '<div class="grid-wall ' + gridClass + " " + boardClass + '">' +
-      list.slice(0, 12).map(tileHTML).join("") + "</div>";
+    var cells = list.slice(0, 12).map(tileHTML);
+    while (cells.length < 12) cells.push('<div class="tile-empty" aria-hidden="true"></div>');
+    wall.innerHTML = '<div class="wall-sign">' + t("wallSign") + "</div>" +
+      wallChipHTML(cat) +
+      '<div class="grid-wall ' + boardClass + '">' + cells.join("") + "</div>";
     bindWallEvents(wall);
+    bindChips(wall);
   }
 
   /* Clothing coverflow */
@@ -412,30 +488,36 @@
     cfList = filteredProducts("clothing");
     state.cfPos = Math.min(state.cfPos, Math.max(0, cfList.length - 1));
     var items = cfList.map(function (p, i) {
-      return '<div class="cf-item" data-cf="' + i + '" data-open="' + p.id + '">' +
-        '<svg class="hanger" viewBox="0 0 44 16" aria-hidden="true"><path d="M22 2 a3 3 0 1 1 3 3 L40 14 L4 14 Z" fill="none" stroke="#3A3A40" stroke-width="2"/></svg>' +
-        art(p.kind, p.colors[0]) + "</div>";
+      return '<button class="cf-item" type="button" data-cf="' + i + '" data-open="' + p.id + '" aria-label="' + pName(p) + '">' +
+        '<svg class="hanger" viewBox="0 0 44 20" aria-hidden="true"><path d="M22 1 a3.2 3.2 0 1 1 3.2 3.2 L41 18 L3 18 Z" fill="none" stroke="#3A3A40" stroke-width="2.2"/></svg>' +
+        '<span class="cf-art">' + art(p.kind, p.colors[0]) + "</span></button>";
     }).join("");
-    wall.innerHTML = '<div class="wall-sign">' + t("wallSign") + '</div>' +
-      '<div class="wall-title">' + (state.lang === "ar" ? "ملابس" : "Clothing") + "</div>" +
+    wall.innerHTML = '<div class="wall-sign big">' + t("wallSign") + "</div>" +
+      wallChipHTML("clothing") +
       '<div class="coverflow-wrap"><div class="rail"></div>' +
       '<div class="coverflow" id="coverflow">' + items + "</div>" +
-      '<div class="cf-caption"><div class="cf-name" id="cfName"></div><div class="cf-price" id="cfPrice"></div></div>' +
+      '<div class="cf-caption"><button type="button" id="cfCaptionBtn"><span class="cf-name" id="cfName"></span><br><span class="cf-price" id="cfPrice"></span></button></div>' +
       '<div class="cf-arrows"><button class="cf-arrow" id="cfPrev" type="button" aria-label="prev">‹</button>' +
       '<button class="cf-arrow" id="cfNext" type="button" aria-label="next">›</button></div></div>';
     layoutCoverflow(false);
     bindCoverflow();
   }
+  function cfStepPx() {
+    var el = document.querySelector(".cf-item");
+    var w = el ? el.offsetWidth : 200;
+    return Math.max(92, Math.round(w * 0.72));
+  }
   function layoutCoverflow(animate) {
     var items = document.querySelectorAll(".cf-item");
+    var step = cfStepPx();
     items.forEach(function (el, i) {
       var d = i - state.cfPos;
       var ad = Math.abs(d);
-      var tx = d * 148, ry = Math.max(-52, Math.min(52, -d * 36)), tz = -ad * 110;
-      var sc = 1 - Math.min(0.34, ad * 0.09);
+      var tx = d * step, ry = Math.max(-52, Math.min(52, -d * 36)), tz = -ad * 110;
+      var sc = 1 - Math.min(0.3, ad * 0.08);
       el.classList.toggle("no-trans", !animate);
-      el.style.transform = "translate(-50%,-54%) translateX(" + tx + "px) translateZ(" + tz + "px) rotateY(" + ry + "deg) scale(" + sc + ")";
-      el.style.opacity = ad > 3.4 ? "0" : String(1 - Math.min(0.55, ad * 0.16));
+      el.style.transform = "translateX(calc(-50% + " + tx + "px)) translateZ(" + tz + "px) rotateY(" + ry + "deg) scale(" + sc + ")";
+      el.style.opacity = ad > 3.4 ? "0" : String(1 - Math.min(0.42, ad * 0.13));
       el.style.zIndex = String(20 - Math.round(ad * 2));
       el.style.pointerEvents = ad > 3.4 ? "none" : "auto";
       el.classList.toggle("center", Math.round(state.cfPos) === i);
@@ -449,57 +531,65 @@
   function bindCoverflow() {
     var cf = $("coverflow");
     if (!cf) return;
-    var startX = 0, startPos = 0, cfDrag = false, moved = false;
+    var startX = null, startPos = 0, cfDrag = false;
     cf.addEventListener("pointerdown", function (e) {
       e.stopPropagation();
-      cfDrag = true; moved = false; startX = e.clientX; startPos = state.cfPos;
-      cf.classList.add("dragging"); cf.setPointerCapture(e.pointerId);
+      startX = e.clientX; startPos = state.cfPos; cfDrag = false;
     });
     cf.addEventListener("pointermove", function (e) {
-      if (!cfDrag) return;
+      if (startX === null || e.buttons === 0) return;
       var dx = e.clientX - startX;
-      if (Math.abs(dx) > 5) moved = true;
+      if (!cfDrag) {
+        if (Math.abs(dx) < DRAG_THRESHOLD) return;
+        cfDrag = true;
+        cf.classList.add("dragging");
+        try { cf.setPointerCapture(e.pointerId); } catch (err) {}
+      }
       var dirSign = state.lang === "ar" ? 1 : -1;
-      state.cfPos = Math.max(-0.4, Math.min(cfList.length - 0.6, startPos + (dx / 148) * dirSign));
+      state.cfPos = Math.max(-0.4, Math.min(cfList.length - 0.6, startPos + (dx / cfStepPx()) * dirSign));
       layoutCoverflow(false);
     });
-    function cfEnd(e) {
-      if (!cfDrag) return;
-      cfDrag = false; cf.classList.remove("dragging");
-      if (!moved) {
-        var item = e.target.closest(".cf-item");
-        if (item) {
-          var i = +item.dataset.cf;
-          if (i === Math.round(state.cfPos)) { openDetail(item.dataset.open, cfList); return; }
-          state.cfPos = i;
-        }
+    function cfEnd() {
+      if (startX === null) return;
+      var wasDrag = cfDrag;
+      startX = null; cfDrag = false;
+      cf.classList.remove("dragging");
+      if (wasDrag) {
+        state.cfPos = Math.round(Math.max(0, Math.min(cfList.length - 1, state.cfPos)));
+        layoutCoverflow(true);
       }
-      state.cfPos = Math.round(Math.max(0, Math.min(cfList.length - 1, state.cfPos)));
-      layoutCoverflow(true);
+      // Plain clicks fall through to the item click handlers below.
     }
     cf.addEventListener("pointerup", cfEnd);
     cf.addEventListener("pointercancel", cfEnd);
+    cf.querySelectorAll(".cf-item").forEach(function (item) {
+      item.addEventListener("click", function () {
+        var i = +item.dataset.cf;
+        if (i === Math.round(state.cfPos)) { openDetail(item.dataset.open, cfList); }
+        else { state.cfPos = i; layoutCoverflow(true); }
+      });
+    });
+    var capBtn = $("cfCaptionBtn");
+    if (capBtn) capBtn.addEventListener("click", function () {
+      var cur = cfList[Math.round(state.cfPos)];
+      if (cur) openDetail(cur.id, cfList);
+    });
     $("cfPrev").addEventListener("click", function () { cfStep(-1); });
     $("cfNext").addEventListener("click", function () { cfStep(1); });
+    // Arrow glyphs follow reading direction: in RTL the visually-right arrow goes back.
+    $("cfPrev").textContent = state.lang === "ar" ? "›" : "‹";
+    $("cfNext").textContent = state.lang === "ar" ? "‹" : "›";
   }
   function cfStep(d) {
-    var dirSign = state.lang === "ar" ? -1 : 1;
-    state.cfPos = Math.max(0, Math.min(cfList.length - 1, Math.round(state.cfPos) + d * dirSign));
+    var n = cfList.length; if (!n) return;
+    state.cfPos = ((Math.round(state.cfPos) + d) % n + n) % n; // wraps around
     layoutCoverflow(true);
   }
 
   function bindWallEvents(wall) {
-    wall.querySelectorAll("[data-open]").forEach(function (el) {
-      el.addEventListener("click", function (e) {
-        if (e.target.closest("[data-heart]")) return;
-        var cat = wall.dataset.wall;
-        openDetail(el.dataset.open, filteredProducts(cat));
-      });
-      el.addEventListener("keydown", function (e) {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          openDetail(el.dataset.open, filteredProducts(wall.dataset.wall));
-        }
+    wall.querySelectorAll("[data-open]:not(.cf-item)").forEach(function (el) {
+      el.addEventListener("click", function () {
+        openDetail(el.dataset.open, filteredProducts(wall.dataset.wall));
       });
     });
     wall.querySelectorAll("[data-heart]").forEach(function (b) {
@@ -509,31 +599,12 @@
   function renderAllWalls() {
     renderClothing();
     renderGridWall("caps"); renderGridWall("bags"); renderGridWall("shoes");
-    renderWallLabels();
     if (state.view !== "overview") {
       var list = filteredProducts(state.view);
       filterEmpty.hidden = list.length > 0;
       filterEmpty.textContent = t("filterEmpty");
     }
   }
-  function renderWallLabels() {
-    var pos = {
-      clothing: "inset-inline-start:5%;top:60%",
-      caps: "inset-inline-end:6%;top:38%",
-      shoes: "inset-inline-start:9%;top:32%",
-      bags: "inset-inline-end:12%;top:66%"
-    };
-    wallLabels.innerHTML = CATS.map(function (c) {
-      var n = catProducts(c.id).length;
-      return '<button class="wall-label" type="button" data-label="' + c.id + '" style="' + pos[c.id] + '">' +
-        (state.lang === "ar" ? c.ar : c.en) +
-        ' <span class="count">' + fmtNum(n) + " " + t("pieces") + '</span><span aria-hidden="true">' + (state.lang === "ar" ? "←" : "→") + "</span></button>";
-    }).join("");
-    wallLabels.querySelectorAll("[data-label]").forEach(function (b) {
-      b.addEventListener("click", function () { goToWall(b.dataset.label); });
-    });
-  }
-
   /* ---------------- Filters ---------------- */
   function renderFilters() {
     if (state.view === "overview") { filterBar.hidden = true; return; }
@@ -581,18 +652,32 @@
     state.detail.list = (list && list.length ? list : catProducts(p.cat)).slice();
     state.detail.index = Math.max(0, state.detail.list.findIndex(function (x) { return x.id === id; }));
     state.detail.color = p.colors[0];
-    state.detail.size = p.sizes.length === 1 ? p.sizes[0] : null;
+    state.detail.size = firstAvailableSize(p);
     state.detail.qty = 1;
     $("sizeError").hidden = true;
     renderDetail();
     $("detailOverlay").hidden = false;
+    syncOverlayChrome();
     document.body.style.overflow = "hidden";
   }
   function closeDetail() {
     $("detailOverlay").hidden = true;
     document.body.style.overflow = "";
+    syncOverlayChrome();
+    if (!walking) setCamToStation(state.view); // stay exactly where we were
   }
   function detailProduct() { return state.detail.list[state.detail.index]; }
+  function firstAvailableSize(p) {
+    for (var i = 0; i < p.sizes.length; i++) {
+      if (p.soldOut.indexOf(p.sizes[i]) < 0) return p.sizes[i];
+    }
+    return null;
+  }
+  function syncOverlayChrome() {
+    var anyOpen = !$("detailOverlay").hidden || !$("cartOverlay").hidden ||
+      !$("checkoutOverlay").hidden || !$("searchOverlay").hidden || !$("sizeGuideOverlay").hidden;
+    document.body.classList.toggle("overlay-open", anyOpen);
+  }
   function renderDetail() {
     var p = detailProduct(); if (!p) return;
     $("detailArt").innerHTML = art(p.kind, state.detail.color);
@@ -633,7 +718,7 @@
     state.detail.index = (state.detail.index + d + n) % n;
     var p = detailProduct();
     state.detail.color = p.colors[0];
-    state.detail.size = p.sizes.length === 1 ? p.sizes[0] : null;
+    state.detail.size = firstAvailableSize(p);
     state.detail.qty = 1;
     $("sizeError").hidden = true;
     renderDetail();
@@ -645,8 +730,8 @@
   $("detailHeart").addEventListener("click", function () { toggleWishlist(detailProduct().id); renderDetail(); });
   $("qtyMinus").addEventListener("click", function () { state.detail.qty = Math.max(1, state.detail.qty - 1); $("qtyValue").textContent = fmtNum(state.detail.qty); });
   $("qtyPlus").addEventListener("click", function () { state.detail.qty = Math.min(9, state.detail.qty + 1); $("qtyValue").textContent = fmtNum(state.detail.qty); });
-  $("sizeGuideLink").addEventListener("click", function () { $("sizeGuideOverlay").hidden = false; });
-  $("sizeGuideClose").addEventListener("click", function () { $("sizeGuideOverlay").hidden = true; });
+  $("sizeGuideLink").addEventListener("click", function () { $("sizeGuideOverlay").hidden = false; syncOverlayChrome(); });
+  $("sizeGuideClose").addEventListener("click", function () { $("sizeGuideOverlay").hidden = true; syncOverlayChrome(); });
   $("sizeGuideOverlay").addEventListener("click", function (e) { if (e.target === $("sizeGuideOverlay")) $("sizeGuideOverlay").hidden = true; });
 
   /* Detail art drag-rotate */
@@ -769,6 +854,7 @@
         save(); updateBadges(false); renderCart();
       });
     });
+    renderSuggestions();
     var sub = cartSubtotal();
     var ship = sub === 0 || sub >= FREE_SHIP ? 0 : SHIP_FEE;
     $("subtotalValue").textContent = fmtPrice(sub);
@@ -776,6 +862,26 @@
     $("totalValue").textContent = fmtPrice(sub + ship);
     $("shipBarFill").style.width = Math.min(100, sub / FREE_SHIP * 100) + "%";
     $("shipMsg").textContent = sub >= FREE_SHIP ? t("shipFreeMsg") : t("shipLeftMsg").replace("{x}", fmtPrice(FREE_SHIP - sub));
+  }
+  function renderSuggestions() {
+    var box = $("cartSuggest"), row = $("suggestRow");
+    if (!box || !row) return;
+    var inCart = {};
+    state.cart.forEach(function (i) { inCart[i.id] = true; });
+    var picks = PRODUCTS.filter(function (p) { return !inCart[p.id] && p.stock !== "out"; })
+      .sort(function (a, b) { return b.rating - a.rating; }).slice(0, 3);
+    box.hidden = state.cart.length === 0 || picks.length === 0;
+    row.innerHTML = picks.map(function (p) {
+      return '<button class="suggest-card" type="button" data-suggest="' + p.id + '">' +
+        '<span class="cart-thumb">' + art(p.kind, p.colors[0]) + "</span>" +
+        '<span class="ci-name">' + pName(p) + '</span><span class="ci-price">' + fmtPrice(p.price) + "</span></button>";
+    }).join("");
+    row.querySelectorAll("[data-suggest]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        closeCart();
+        openDetail(b.dataset.suggest, catProducts(byId(b.dataset.suggest).cat));
+      });
+    });
   }
   function renderWishlist() {
     var wrap = $("wishlistItems");
@@ -801,11 +907,13 @@
   }
   function openCart(tab) {
     $("cartOverlay").hidden = false;
+    syncOverlayChrome();
     document.body.style.overflow = "hidden";
     switchTab(tab || "cart");
   }
   function closeCart() {
     $("cartOverlay").hidden = true;
+    syncOverlayChrome();
     document.body.style.overflow = "";
   }
   function switchTab(tab) {
@@ -840,16 +948,34 @@
     $("checkoutSuccess").hidden = true;
     renderCheckoutSummary();
     $("checkoutOverlay").hidden = false;
+    syncOverlayChrome();
     document.body.style.overflow = "hidden";
   }
   function closeCheckout() {
     $("checkoutOverlay").hidden = true;
+    syncOverlayChrome();
     document.body.style.overflow = "";
   }
   $("checkoutBtn").addEventListener("click", openCheckout);
   $("checkoutClose").addEventListener("click", closeCheckout);
   $("checkoutOverlay").addEventListener("click", function (e) { if (e.target === $("checkoutOverlay")) closeCheckout(); });
 
+  function validateField(which) {
+    if (which === "name") return setErr("coName", "errName", $("coName").value.trim().length < 3, t("errName"));
+    if (which === "phone") {
+      var phone = $("coPhone").value.replace(/[\s-]/g, "").replace(/^\+966/, "0").replace(/^966/, "0");
+      return setErr("coPhone", "errPhone", !/^05\d{8}$/.test(phone), t("errPhone"));
+    }
+    if (which === "city") return setErr("coCity", "errCity", !$("coCity").value, t("errCity"));
+    if (which === "address") return setErr("coAddress", "errAddress", $("coAddress").value.trim().length < 8, t("errAddress"));
+    return true;
+  }
+  [["coName", "name"], ["coPhone", "phone"], ["coCity", "city"], ["coAddress", "address"]].forEach(function (pair) {
+    var el = $(pair[0]);
+    el.addEventListener("input", function () { if (el.classList.contains("invalid")) validateField(pair[1]); });
+    el.addEventListener("change", function () { if (el.classList.contains("invalid")) validateField(pair[1]); });
+    el.addEventListener("blur", function () { validateField(pair[1]); });
+  });
   function setErr(inputId, errId, bad, msg) {
     $(inputId).classList.toggle("invalid", bad);
     var e = $(errId); e.hidden = !bad; e.textContent = bad ? msg : "";
@@ -887,7 +1013,7 @@
     for (var i = 0; i < 42; i++) {
       var el = document.createElement("span");
       el.className = "confetti";
-      el.style.left = Math.random() * 100 + "vw";
+      el.style.left = (i % 2 === 0 ? Math.random() * 16 : 84 + Math.random() * 16) + "vw";
       el.style.background = colors[i % colors.length];
       el.style.animationDuration = (1.6 + Math.random() * 1.6) + "s";
       el.style.animationDelay = (Math.random() * 0.35) + "s";
@@ -899,12 +1025,14 @@
   /* ---------------- Search ---------------- */
   function openSearch() {
     $("searchOverlay").hidden = false;
+    syncOverlayChrome();
     document.body.style.overflow = "hidden";
     renderSearchChips(); renderSearch();
     setTimeout(function () { $("searchInput").focus(); }, 60);
   }
   function closeSearch() {
     $("searchOverlay").hidden = true;
+    syncOverlayChrome();
     document.body.style.overflow = "";
   }
   function renderSearchChips() {
@@ -918,18 +1046,38 @@
       b.addEventListener("click", function () { state.searchCat = b.dataset.chip; renderSearchChips(); renderSearch(); });
     });
   }
+  var KIND_KEYWORDS = {
+    jacket: "جاكيت معطف jacket coat",
+    cap: "كاب قبعة cap",
+    beanie: "قبعة صوف beanie",
+    boot: "بوت حذاء boot",
+    sneaker: "سنيكر حذاء sneaker",
+    backpack: "حقيبة ظهر backpack",
+    duffel: "حقيبة سفر duffel",
+    tote: "حقيبة يد tote"
+  };
+  function searchHaystack(p) {
+    var cat = CATS.find(function (c) { return c.id === p.cat; }) || {};
+    return (p.nameAr + " " + p.nameEn + " " + (cat.ar || "") + " " + (cat.en || "") + " " +
+      (KIND_KEYWORDS[p.kind] || "")).toLowerCase();
+  }
   function renderSearch() {
-    var q = $("searchInput").value.trim().toLowerCase();
+    var tokens = $("searchInput").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     var list = PRODUCTS.filter(function (p) {
       if (state.searchCat !== "all" && p.cat !== state.searchCat) return false;
-      if (!q) return true;
-      return (p.nameAr + " " + p.nameEn + " " + p.descAr + " " + p.descEn).toLowerCase().indexOf(q) >= 0;
+      if (!tokens.length) return true;
+      var hay = searchHaystack(p);
+      return tokens.every(function (tok) { return hay.indexOf(tok) >= 0; });
     });
     $("searchResults").innerHTML = list.map(function (p) {
+      var cat = CATS.find(function (c) { return c.id === p.cat; }) || {};
+      var stockCls = p.stock === "low" ? "low" : p.stock === "out" ? "out" : "";
       return '<button class="search-item" type="button" data-result="' + p.id + '"><span class="cart-thumb">' + art(p.kind, p.colors[0]) + "</span>" +
-        '<span class="cart-info"><span class="ci-name">' + pName(p) + '</span><br><span class="ci-meta">' +
-        (state.lang === "ar" ? CATS.find(function (c) { return c.id === p.cat; }).ar : CATS.find(function (c) { return c.id === p.cat; }).en) +
-        " · ★ " + fmtNum(String(p.rating).replace(".", state.lang === "ar" ? "٫" : ".")) + '</span><br><span class="ci-price">' + fmtPrice(p.price) + "</span></span></button>";
+        '<span class="si-info"><span class="ci-name">' + pName(p) + '</span><span class="ci-meta">' +
+        (state.lang === "ar" ? cat.ar : cat.en) +
+        " · ★ " + fmtNum(String(p.rating).replace(".", state.lang === "ar" ? "٫" : ".")) +
+        " (" + fmtNum(p.reviews) + ')</span></span>' +
+        '<span class="si-price">' + fmtPrice(p.price) + '</span><span class="si-stock ' + stockCls + '"></span></button>';
     }).join("");
     var empty = $("searchEmpty");
     empty.hidden = list.length > 0;
@@ -963,7 +1111,7 @@
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") {
       if (!$("searchOverlay").hidden) closeSearch();
-      else if (!$("sizeGuideOverlay").hidden) $("sizeGuideOverlay").hidden = true;
+      else if (!$("sizeGuideOverlay").hidden) { $("sizeGuideOverlay").hidden = true; syncOverlayChrome(); }
       else if (!$("checkoutOverlay").hidden) closeCheckout();
       else if (!$("cartOverlay").hidden) closeCart();
       else if (!$("detailOverlay").hidden) closeDetail();
@@ -1006,13 +1154,16 @@
     state.lang = state.lang === "ar" ? "en" : "ar";
     save(); applyI18n();
   });
-  window.addEventListener("resize", updateNav);
+  window.addEventListener("resize", function () { layoutRoom(); updateNav(); layoutCoverflow(false); });
 
   /* ---------------- Init ---------------- */
   $("loaderLogo").innerHTML = logoSVG();
   $("headerLogo").innerHTML = logoSVG();
-  state.rotation = reducedMotion ? OVERVIEW_ANGLE : -34;
-  applyRotation();
+  $("propA").innerHTML = art("backpack", "orange");
+  $("propB").innerHTML = art("sneaker", "royal");
+  layoutRoom();
+  setCamToStation("overview");
+  cam.x = 900; cam.z = -900; cam.yaw = -162; applyCam();
   applyI18n();
 
   (function loader() {
@@ -1024,7 +1175,7 @@
         clearInterval(iv);
         setTimeout(function () {
           $("loader").classList.add("done");
-          if (!reducedMotion) flyTo(OVERVIEW_ANGLE, "overview");
+          if (!reducedMotion) walkTo("overview");
           else settleView();
           setTimeout(function () { $("loader").remove(); }, 600);
         }, 160);

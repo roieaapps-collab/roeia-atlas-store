@@ -44,23 +44,25 @@
   </div>
 </header>
 
-<!-- Trust pills -->
-<div class="trust-row" id="trustRow">
-  <span class="trust-pill" data-i18n="trustShip">شحن سريع</span>
-  <span class="trust-pill" data-i18n="trustPay">دفع آمن</span>
-  <span class="trust-pill" data-i18n="trustReturn">إرجاع خلال ١٤ يوم</span>
-</div>
-
 <!-- 3D room -->
 <main class="stage" id="stage">
   <div class="scene" id="scene">
-    <div class="room" id="room">
+    <div class="world" id="world">
       <section class="wall wall-clothing" data-wall="clothing" aria-label="ملابس"></section>
       <section class="wall wall-caps" data-wall="caps" aria-label="كابات"></section>
-      <section class="wall wall-bags" data-wall="bags" aria-label="شنط"></section>
       <section class="wall wall-shoes" data-wall="shoes" aria-label="أحذية"></section>
+      <section class="wall wall-bags" data-wall="bags" aria-label="شنط"></section>
       <div class="floor" aria-hidden="true"><span class="floor-logo">ATLAS</span></div>
+      <div class="ceiling" aria-hidden="true"></div>
+      <div class="pillar p-ne" aria-hidden="true"></div>
+      <div class="pillar p-nw" aria-hidden="true"></div>
+      <div class="pillar p-se" aria-hidden="true"></div>
+      <div class="pillar p-sw" aria-hidden="true"></div>
+      <div class="prop prop-a" aria-hidden="true"><div class="prop-top"></div><div class="prop-face" id="propA"></div></div>
+      <div class="prop prop-b" aria-hidden="true"><div class="prop-top"></div><div class="prop-face" id="propB"></div></div>
+      <div class="bench" aria-hidden="true"><div class="bench-top"></div><div class="bench-face"></div></div>
     </div>
+    <div class="scene-vignette" aria-hidden="true"></div>
     <div class="scene-fade" id="sceneFade" aria-hidden="true"></div>
     <div class="scene-shimmer" id="sceneShimmer" aria-hidden="true"></div>
   </div>
@@ -71,10 +73,12 @@
     <h1 class="hero-title" data-i18n="heroTitle">ادخل. اتفرج. جرّب.</h1>
     <p class="hero-text" data-i18n="heroText">اسحب عشان تلف في الغرفة، أو اختار جدار. كل قطعة تقدر تفتحها، تختار مقاسها، وتضيفها للسلة.</p>
     <button class="cta-btn" id="heroCta" type="button"><span data-i18n="heroCta">ابدأ بالملابس</span><span class="cta-arrow" aria-hidden="true">←</span></button>
+    <div class="trust-row" id="trustRow">
+      <span class="trust-pill" data-i18n="trustShip">شحن سريع</span>
+      <span class="trust-pill" data-i18n="trustPay">دفع آمن</span>
+      <span class="trust-pill" data-i18n="trustReturn">إرجاع خلال ١٤ يوم</span>
+    </div>
   </div>
-
-  <!-- Floating wall labels -->
-  <div class="wall-labels" id="wallLabels"></div>
 
   <!-- Filter bar -->
   <div class="filter-bar" id="filterBar" hidden>
@@ -202,6 +206,15 @@
         <div class="ship-bar"><span id="shipBarFill"></span></div>
       </div>
       <div class="cart-items" id="cartItems"></div>
+      <div class="cart-suggest" id="cartSuggest" hidden>
+        <h3 data-i18n="suggestTitle">قد تعجبك أيضًا</h3>
+        <div class="suggest-row" id="suggestRow"></div>
+      </div>
+      <div class="cart-trust" id="cartTrust">
+        <span data-i18n="trustShip">شحن سريع</span>
+        <span data-i18n="trustPay">دفع آمن</span>
+        <span data-i18n="trustReturn">إرجاع خلال ١٤ يوم</span>
+      </div>
       <div class="cart-empty" id="cartEmpty" hidden>
         <p data-i18n="cartEmpty">سلتك فاضية لسه. لف في الغرفة واختار قطعة تعجبك.</p>
         <button class="cta-btn small" id="cartEmptyCta" type="button" data-i18n="backToRoom">ارجع للغرفة</button>
