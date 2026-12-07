@@ -140,6 +140,7 @@
       var name = p.nameAr;
       if (def === "white" && name.indexOf("أبيض عاجي") >= 0) return name.replace("أبيض عاجي", fem ? to.f : to.m);
       var forms = [from.f, from.m].sort(function (a, b) { return b.length - a.length; }); // longest first: feminine forms contain the masculine stem
+      if (def === "royal") forms.push("زرقاء", "أزرق"); // bare forms: «حذاء جري أزرق» carries only the stem
       for (var i = 0; i < forms.length; i++) {
         if (name.indexOf(forms[i]) >= 0) return name.replace(forms[i], fem ? to.f : to.m);
       }
