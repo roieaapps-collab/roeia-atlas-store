@@ -145,16 +145,29 @@
   var ACES_GAIN = 1.05 / 0.6; // three.js ACESFilmic input scale at exposure 1.05
   // Per-model residual corrections (multipliers on satMul/valMul for hue
   // mode; val scales the recolor target), keyed by model file base name.
+  // center (recolor only): multiplier on the texture's average luminance
+  // used as the shade denominator. Textures whose mean luminance is
+  // inflated by bright minority texels (boot sole/stitching: mean .061
+  // vs median .0078) center the shade on the MEDIAN texel luminance, so
+  // the typical visible texel lands at shade ~1.1-1.2 and camel reads
+  // camel while black (target ~0) stays black. Ratios measured from the
+  // .gltf baseColor textures (median/mean): shoe-boot .13 -> center .10
+  // (slight extra lift for vertical-surface light falloff), shoe-oxford
+  // .51 -> .55, cap-pom .59 -> .55, bag-handbag .34 -> .45.
+  // hue (hue mode only, currently unused): extra degrees added to the
+  // hue shift if a texture's visible distribution skews from its mean.
   var MODEL_CORRECTIONS = {
-    "jacket-puffer": { sat: 1.00, val: 0.96 },
-    "jacket-ski": { sat: 1.03, val: 0.97 },
+    "jacket-puffer": { sat: 1.00, val: 1.10 },
+    "jacket-ski": { sat: 1.06, val: 1.08 },
     "jacket-coat": { sat: 1.03, val: 0.97 },
     "cap-baseball": { sat: 1.05, val: 0.97 },
     "cap-beanie": { sat: 1.04, val: 0.95 },
-    "cap-pom": { sat: 1.04, val: 0.96 },
+    "cap-pom": { sat: 1.04, val: 1.08, center: 0.55 },
     "bag-duffel": { sat: 1.02, val: 0.96 },
-    "bag-handbag": { sat: 1.04, val: 0.97 },
-    "shoe-sneaker": { sat: 1.02, val: 0.98 }
+    "bag-handbag": { sat: 1.04, val: 1.05, center: 0.45 },
+    "shoe-sneaker": { sat: 1.02, val: 0.98 },
+    "shoe-boot": { sat: 1.00, val: 1.45, center: 0.07 },
+    "shoe-oxford": { sat: 1.00, val: 1.25, center: 0.45 }
   };
   function srgbToLin(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
   function linToSrgb(c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; }
@@ -213,14 +226,14 @@
   // target:[r,g,b] linear albedo, natLum}.
   function computeRecolor(native, targetHex, tintMode, modelKey, isNative, fallbackHue) {
     var corr = MODEL_CORRECTIONS[modelKey] || { sat: 1, val: 1 };
-    var out = { mode: 0, hueShift: 0, satMul: 1, valMul: 1, target: [1, 1, 1], natLum: Math.max(native.lum || 0.05, 0.015) };
+    var out = { mode: 0, hueShift: 0, satMul: 1, valMul: 1, target: [1, 1, 1], natLum: Math.max((native.lum || 0.05) * (corr.center || 1), 0.004) };
     if (isNative) return out;
     var alb = solveAlbedo(targetHex);
     var tSrgb = hexToSrgbHSV(targetHex);
     if (tintMode === "hue") {
       out.mode = 1;
       var natH = (typeof native.h === "number") ? native.h : (typeof fallbackHue === "number" ? fallbackHue : alb.h);
-      out.hueShift = angDiff(alb.h, natH) / 360;
+      out.hueShift = (angDiff(alb.h, natH) + (corr.hue || 0)) / 360;
       if (tSrgb.s < 0.12) { // near-neutral target (white/grey/black): kill hue, match value
         out.satMul = 0.10;
         out.valMul = clampNum((alb.v * corr.val) / Math.max(native.v, 0.05), 0.02, 3.2);
@@ -296,7 +309,7 @@
       shader.uniforms.uMode = { value: 0 }; // 0 = native, 1 = hue, 2 = recolor
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", "#include <common>\nuniform float uHueShift; uniform float uSatMul; uniform float uValMul; uniform vec3 uTarget; uniform float uNatLum; uniform float uMode;\nvec3 rgb2hsv(vec3 c){vec4 K=vec4(0.,-1./3.,2./3.,-1.);vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g));vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r));float d=q.x-min(q.w,q.y);float e=1e-10;return vec3(abs(q.z+(q.w-q.y)/(6.*d+e)),d/(q.x+e),q.x);}\nvec3 hsv2rgb(vec3 c){vec4 K=vec4(1.,2./3.,1./3.,3.);vec3 p=abs(fract(c.xxx+K.xyz)*6.-K.www);return c.z*mix(K.xxx,clamp(p-K.xxx,0.,1.),c.y);}")
-        .replace("#include <map_fragment>", "#include <map_fragment>\nif(uMode>0.5&&uMode<1.5){vec3 hsv=rgb2hsv(diffuseColor.rgb);hsv.x=fract(hsv.x+uHueShift);hsv.y=clamp(hsv.y*uSatMul,0.,1.);hsv.z=clamp(hsv.z*uValMul,0.,1.);diffuseColor.rgb=hsv2rgb(hsv);}else if(uMode>1.5){float lum=dot(diffuseColor.rgb,vec3(.299,.587,.114));float shade=clamp(pow(lum/max(uNatLum,.015),.7),.22,1.9);diffuseColor.rgb=mix(diffuseColor.rgb,uTarget*shade,.97);}");
+        .replace("#include <map_fragment>", "#include <map_fragment>\nif(uMode>0.5&&uMode<1.5){vec3 hsv=rgb2hsv(diffuseColor.rgb);hsv.x=fract(hsv.x+uHueShift);hsv.y=clamp(hsv.y*uSatMul,0.,1.);hsv.z=clamp(hsv.z*uValMul,0.,1.);diffuseColor.rgb=hsv2rgb(hsv);}else if(uMode>1.5){float lum=dot(diffuseColor.rgb,vec3(.299,.587,.114));float shade=clamp(pow(lum/max(uNatLum,.004),.7),.22,1.9);diffuseColor.rgb=mix(diffuseColor.rgb,uTarget*shade,.97);}");
       mat.userData.shader = shader;
       pushUniforms(mat); // apply the color chosen before compile (initial open)
     };

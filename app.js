@@ -750,7 +750,11 @@
        full tint treatment, visible only until the model renders or if
        WebGL fails. A missing render falls back to the stock photo. */
     var detail = mode === "detail";
-    var base = detail ? stockBaseFor(p, colorId) : (p.photo || "");
+    /* Cart lines show the CHOSEN variant's own render; wall tiles,
+       coverflow, search and suggestions keep the default-color render. */
+    var base = detail ? stockBaseFor(p, colorId)
+      : mode === "cart" ? "thumbs/variants/" + p.id + "-" + colorId + ".png"
+      : (p.photo || "");
     var svg = art(p.kind, colorId);
     if (!base) return svg;
     var w = mode === "thumb" ? 400 : 700;
@@ -767,11 +771,13 @@
       var filter = tint === p.photoTint && p.photoFilter ? p.photoFilter : tintFilter(tint);
       styleParts.push("filter:" + filter);
     }
-    var fbAttrs = (!detail && p.photoFallback)
-      ? ' data-fb="' + photoURL(p.photoFallback, w) + '" onerror="if(this.dataset.fb){this.src=this.dataset.fb;this.removeAttribute(\'data-fb\')}else{this.classList.add(\'ph-failed\')}"'
+    /* Fallback chain: cart variant render -> default render -> stock photo. */
+    var fbTarget = mode === "cart" ? (p.photo || p.photoFallback) : p.photoFallback;
+    var fbAttrs = (!detail && fbTarget)
+      ? ' data-fb="' + photoURL(fbTarget, w) + '" onerror="if(this.dataset.fb){this.src=this.dataset.fb;this.removeAttribute(\'data-fb\')}else{this.classList.add(\'ph-failed\')}"'
       : ' onerror="this.classList.add(\'ph-failed\')"';
     return '<span class="ph-wrap"><span class="ph-fallback">' + svg + "</span>" +
-      '<img class="ph-img" src="' + photoURL(base, w) + '" alt="" ' + loadAttrs + ' decoding="async" draggable="false"' +
+      '<img class="ph-img' + (detail ? "" : " ph-render") + '" src="' + photoURL(base, w) + '" alt="" ' + loadAttrs + ' decoding="async" draggable="false"' +
       (styleParts.length ? ' style="' + styleParts.join(";") + '"' : "") +
       fbAttrs + ">" +
       (tint ? '<span class="ph-tint" style="background:' + colorHex(tint) + (tintStrong ? ";opacity:.85" : "") + '"></span>' : "") +
@@ -1194,7 +1200,7 @@
     $("cartFoot").style.display = empty ? "none" : "";
     wrap.innerHTML = state.cart.map(function (i, idx) {
       var p = byId(i.id); if (!p) return "";
-      return '<div class="cart-item"><div class="cart-thumb">' + visualHTML(p, i.color, "thumb") + "</div>" +
+      return '<div class="cart-item"><div class="cart-thumb">' + visualHTML(p, i.color, "cart") + "</div>" +
         '<div class="cart-info"><p class="ci-name">' + displayName(p, i.color) + '</p>' +
         '<p class="ci-meta">' + colorName(i.color) + " · " + sizeLabel(i.size) + "</p>" +
         '<p class="ci-price">' + fmtPrice(p.price * i.qty) + "</p></div>" +

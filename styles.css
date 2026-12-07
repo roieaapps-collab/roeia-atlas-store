@@ -51,7 +51,9 @@ img,svg{display:block}
 .logo-svg{color:var(--ink)}
 .logo-svg.reversed{color:#fff}
 .lm-body{fill:currentColor}
-.lm-pupil{fill:var(--accent)}
+/* Pupil fill goes through --pupil: contextual selectors cannot reach
+   inside <use> shadow trees, but custom properties inherit through. */
+.lm-pupil{fill:var(--pupil,var(--accent))}
 .vr-pill{
   display:inline-flex;align-items:center;justify-content:center;direction:ltr;
   background:var(--accent);color:#fff;font-weight:800;letter-spacing:.08em;
@@ -166,10 +168,10 @@ img,svg{display:block}
   display:flex;align-items:center;justify-content:center;
 }
 .floor-logo{
-  width:560px;height:373px;color:rgba(20,20,20,.04);transform:rotate(180deg);
+  width:560px;height:373px;color:rgba(20,20,20,.035);transform:rotate(180deg);
+  /* Floor inlay stays monochrome — orange pupils read as stray decals. */
+  --pupil:rgba(20,20,20,.045);
 }
-/* Floor inlay stays monochrome — orange pupils read as stray decals. */
-.floor-logo .lm-pupil{fill:rgba(20,20,20,.05)}
 .ceiling{
   position:absolute;left:calc(var(--half) * -1 - 400px);top:calc(var(--half) * -1 - 400px);
   width:calc(var(--half) * 2 + 800px);height:calc(var(--half) * 2 + 800px);
@@ -227,7 +229,7 @@ img,svg{display:block}
   position:absolute;left:15px;top:0;width:200px;height:170px;
   transform:translateZ(-58px);
   border-radius:14px;overflow:hidden;box-shadow:0 14px 18px rgba(20,24,32,.22);
-  background:radial-gradient(80% 80% at 50% 42%,#F4F5F7,#E7E9ED);
+  background:#f7f5f2;
 }
 .prop-card .ph-fallback{padding:14px}
 .prop-card svg{width:100%;height:100%;filter:drop-shadow(0 12px 12px rgba(20,24,32,.22))}
@@ -277,7 +279,7 @@ img,svg{display:block}
   font-size:calc(var(--u) * 2.1);z-index:1;
 }
 .wall-sign .sign-logo{height:calc(var(--u) * 2.3);width:auto;color:inherit}
-.wall-sign .lm-pupil{fill:rgba(199,91,43,.6)}
+.wall-sign{--pupil:rgba(199,91,43,.6)}
 .wall-sign .sign-pill{
   font-size:calc(var(--u) * .62);padding:.22em .55em;border-radius:.45em;
   background:rgba(199,91,43,.78);
@@ -329,7 +331,9 @@ img,svg{display:block}
 .tile:hover,.tile:focus-visible{transform:translateY(-4px) scale(1.02);box-shadow:0 14px 26px rgba(20,24,32,.18)}
 .tile-art{
   flex:1;min-height:0;display:flex;align-items:center;justify-content:center;
-  background:radial-gradient(80% 80% at 50% 42%, #F4F5F7, #E7E9ED);
+  /* Flat studio tone identical to the render background (#f7f5f2) so
+     object-fit:contain letterboxing blends seamlessly. */
+  background:#f7f5f2;
   border-radius:calc(var(--u) * .6);overflow:hidden;position:relative;
 }
 .tile-art::after{
@@ -338,12 +342,17 @@ img,svg{display:block}
 }
 .tile-art svg{width:100%;height:100%;filter:drop-shadow(0 7px 9px rgba(20,24,32,.28))}
 .tile-art .ph-fallback{padding:calc(var(--u) * .35)}
-.tile:hover .ph-img,.tile:focus-visible .ph-img{transform:scale(1.06)}
+.tile:hover .ph-img,.tile:focus-visible .ph-img{transform:scale(1.03)}
 /* Real product photos: photo covers the SVG fallback; a failed load hides the img and the SVG shows. */
 .ph-wrap{position:relative;display:block;width:100%;height:100%}
 .ph-fallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
 .ph-fallback svg{width:100%;height:100%}
 .ph-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;transition:transform .45s var(--ease)}
+/* Model renders (tiles/coverflow/cart/search): always show the WHOLE
+   product — contain, never crop toes/pom-poms/handles. The render's own
+   #f7f5f2 studio background matches the tile surfaces. Stock photos in
+   the detail modal keep object-fit:cover. */
+.ph-img.ph-render{object-fit:contain}
 .ph-img.ph-failed{display:none}
 .ph-tint{position:absolute;inset:0;mix-blend-mode:color;opacity:.62;pointer-events:none}
 /* Pointer-events audit: decorative layers and button children never become
@@ -378,7 +387,7 @@ img,svg{display:block}
 }
 .tile-empty .empty-mark{color:rgba(20,20,20,.55);display:flex}
 .tile-empty .empty-logo{height:calc(var(--u) * 1.5);width:auto;color:inherit}
-.tile-empty .lm-pupil{fill:rgba(199,91,43,.55)}
+.tile-empty{--pupil:rgba(199,91,43,.55)}
 .tile-empty .empty-soon{
   font-weight:800;font-size:calc(var(--u) * .72);color:#FFFFFF;
   background:var(--accent);border-radius:99px;padding:.15em .9em;
@@ -416,7 +425,7 @@ img,svg{display:block}
 .cf-item .hanger{width:calc(var(--u) * 4.4);height:calc(var(--u) * 1.9);flex:none}
 .cf-item .cf-art{flex:none;height:calc(var(--u) * 20);width:100%;display:flex;align-items:flex-start;justify-content:center;margin-top:calc(var(--u) * -.22)}
 .cf-item .cf-art svg{width:100%;height:100%;filter:drop-shadow(0 16px 18px rgba(20,24,32,.30))}
-.cf-item .cf-art .ph-wrap{border-radius:calc(var(--u) * .7);overflow:hidden;box-shadow:0 16px 22px rgba(20,24,32,.28);background:radial-gradient(80% 80% at 50% 42%,#F4F5F7,#E7E9ED)}
+.cf-item .cf-art .ph-wrap{border-radius:calc(var(--u) * .7);overflow:hidden;box-shadow:0 16px 22px rgba(20,24,32,.28);background:#f7f5f2}
 .cf-item .cf-art .ph-fallback{padding:calc(var(--u) * .5)}
 .cf-item:not(.center) .cf-art .ph-wrap{filter:saturate(.72) brightness(.94)}
 .cf-caption{
@@ -649,7 +658,7 @@ body.overlay-open .pill-nav,body.overlay-open .drag-hint,body.overlay-open .filt
 .ship-bar span{display:block;height:100%;width:0;background:var(--accent);border-radius:99px;transition:width .5s var(--ease)}
 .cart-items{overflow:auto;padding:12px 20px 4px;display:flex;flex-direction:column;gap:12px}
 .cart-item{display:flex;gap:12px;align-items:center;background:var(--bg);border-radius:16px;padding:10px}
-.cart-thumb{width:62px;height:62px;border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center;flex:none;overflow:hidden;position:relative}
+.cart-thumb{width:62px;height:62px;border-radius:12px;background:#f7f5f2;display:flex;align-items:center;justify-content:center;flex:none;overflow:hidden;position:relative}
 .cart-thumb svg{width:100%;height:100%}
 .cart-thumb .ph-fallback{padding:6px}
 .cart-info{flex:1;min-width:0}
@@ -721,7 +730,7 @@ body.overlay-open .pill-nav,body.overlay-open .drag-hint,body.overlay-open .filt
 }
 .search-item{display:flex;gap:12px;align-items:center;padding:9px 10px;border-radius:14px;cursor:pointer;text-align:start;width:100%;background:#fff;border:1px solid var(--line)}
 .search-item:hover{background:var(--bg)}
-.search-item .cart-thumb{width:54px;height:54px;background:var(--bg)}
+.search-item .cart-thumb{width:54px;height:54px;background:#f7f5f2}
 .search-item .si-info{flex:1;min-width:0}
 .search-item .si-name{display:block;font-weight:800;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .search-item .si-meta{display:block;color:var(--muted);font-size:11.5px;font-weight:700;margin-top:2px}
