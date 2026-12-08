@@ -443,6 +443,12 @@ img,svg{display:block}
    browser flips their rendered shape, so force LTR embedding on arrow
    glyphs — the JS already picks the correct codepoint per language. */
 .cf-arrow,.detail-nav,.cta-arrow,.wall-chip span[aria-hidden="true"]{unicode-bidi:bidi-override;direction:ltr}
+/* Nav chevrons are SVG (immune to bidi mirroring): base path points right;
+   flip by language + role so prev points back, next points forward. */
+.chev{width:20px;height:20px}
+.cf-arrow .chev{width:26px;height:26px}
+[dir="rtl"] .next .chev{transform:scaleX(-1)}
+[dir="ltr"] .prev .chev{transform:scaleX(-1)}
 .cf-arrow:hover{background:var(--ink);color:#fff}
 
 /* ---------- Hero (overview: compact card in the floor zone, clear of wall tiles) ---------- */
@@ -588,6 +594,7 @@ body.overlay-open .pill-nav,body.overlay-open .drag-hint,body.overlay-open .filt
 .detail-nav{
   position:absolute;top:50%;transform:translateY(-50%);width:38px;height:38px;border-radius:50%;
   background:#fff;box-shadow:var(--shadow-soft);font-size:22px;line-height:1;z-index:4;
+  display:flex;align-items:center;justify-content:center;
 }
 [dir="rtl"] .detail-nav.prev{right:14px;left:auto}
 [dir="rtl"] .detail-nav.next{left:14px;right:auto}

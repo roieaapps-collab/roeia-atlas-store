@@ -795,6 +795,9 @@
       '<span class="tile-price">' + fmtPrice(p.price) + "</span></span></button>" +
       heartBtnHTML(p) + "</div>";
   }
+  function chevSVG() {
+    return '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  }
   function wallChipHTML(cat) {
     var c = CATS.find(function (x) { return x.id === cat; });
     var n = catProducts(cat).length;
@@ -836,8 +839,8 @@
       '<div class="coverflow-wrap"><div class="rail"></div>' +
       '<div class="coverflow" id="coverflow">' + items + "</div>" +
       '<div class="cf-caption"><button type="button" id="cfCaptionBtn"><span class="cf-name" id="cfName"></span><br><span class="cf-price" id="cfPrice"></span></button></div>' +
-      '<div class="cf-arrows"><button class="cf-arrow" id="cfPrev" type="button" aria-label="prev">‹</button>' +
-      '<button class="cf-arrow" id="cfNext" type="button" aria-label="next">›</button></div></div>';
+      '<div class="cf-arrows"><button class="cf-arrow prev" id="cfPrev" type="button" aria-label="prev">' + chevSVG() + '</button>' +
+      '<button class="cf-arrow next" id="cfNext" type="button" aria-label="next">' + chevSVG() + '</button></div></div>';
     layoutCoverflow(false);
     bindCoverflow();
   }
@@ -890,9 +893,7 @@
     });
     $("cfPrev").addEventListener("click", function (e) { if (wallClickAllowed($("cfPrev"), e)) cfStep(-1); });
     $("cfNext").addEventListener("click", function (e) { if (wallClickAllowed($("cfNext"), e)) cfStep(1); });
-    // Arrow glyphs follow reading direction: in RTL the visually-right arrow goes back.
-    $("cfPrev").textContent = state.lang === "ar" ? "›" : "‹";
-    $("cfNext").textContent = state.lang === "ar" ? "‹" : "›";
+    // Chevron direction is handled in CSS (SVG flipped by dir + prev/next role).
   }
   function cfStep(d) {
     var n = cfList.length; if (!n) return;
@@ -1090,8 +1091,7 @@
      Previous always goes back, in both languages. Only the glyphs and
      labels follow reading direction. */
   function syncDetailNav() {
-    $("detailPrev").textContent = state.lang === "ar" ? "›" : "‹";
-    $("detailNext").textContent = state.lang === "ar" ? "‹" : "›";
+    // Chevron direction is handled in CSS (SVG flipped by dir + prev/next role).
     $("detailPrev").setAttribute("aria-label", t("prevLabel"));
     $("detailNext").setAttribute("aria-label", t("nextLabel"));
   }
