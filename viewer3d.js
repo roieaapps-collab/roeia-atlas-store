@@ -169,6 +169,30 @@
     "shoe-boot": { sat: 1.00, val: 1.45, center: 0.07 },
     "shoe-oxford": { sat: 1.00, val: 1.25, center: 0.45 }
   };
+  // Native texture HSV (linear space) baked at build time with the same
+  // 64x64 canvas sampling measureNativeHSV uses. Runtime canvas sampling
+  // proved environment-dependent (device GPU rendered jacket-ski magenta
+  // for burnt orange while SwiftShader/cloud rendered it correctly), so
+  // computeRecolor prefers these baked values for known models and only
+  // falls back to runtime measurement for unknown ones.
+  var NATIVE_HSV = {
+    "bag-backpack": { h: 212.5, s: 0.320, v: 0.096, lum: 0.078 },
+    "bag-duffel": { h: 12.7, s: 0.805, v: 0.133, lum: 0.072 },
+    "bag-handbag": { h: 213.7, s: 0.318, v: 0.029, lum: 0.021 },
+    "cap-baseball": { h: 214.4, s: 0.380, v: 0.024, lum: 0.019 },
+    "cap-beanie": { h: 138.5, s: 0.802, v: 0.124, lum: 0.087 },
+    "cap-pom": { h: 353.2, s: 0.782, v: 0.270, lum: 0.150 },
+    "jacket-biker": { h: 210.2, s: 0.364, v: 0.046, lum: 0.043 },
+    "jacket-coat": { h: 209.8, s: 0.281, v: 0.080, lum: 0.068 },
+    "jacket-parka": { h: 89.3, s: 0.373, v: 0.130, lum: 0.114 },
+    "jacket-puffer": { h: 358.5, s: 0.922, v: 0.675, lum: 0.238 },
+    "jacket-ski": { h: 14.7, s: 0.716, v: 0.451, lum: 0.223 },
+    "jacket-windbreaker": { h: 215.7, s: 0.747, v: 0.434, lum: 0.276 },
+    "shoe-boot": { h: 221.6, s: 0.315, v: 0.029, lum: 0.062 },
+    "shoe-oxford": { h: 216.8, s: 0.292, v: 0.092, lum: 0.091 },
+    "shoe-running": { h: 219.2, s: 0.631, v: 0.493, lum: 0.327 },
+    "shoe-sneaker": { h: 359.3, s: 0.766, v: 0.522, lum: 0.467 }
+  };
   function srgbToLin(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
   function linToSrgb(c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; }
   function rgbToHsv(r, g, b) {
@@ -226,6 +250,7 @@
   // target:[r,g,b] linear albedo, natLum}.
   function computeRecolor(native, targetHex, tintMode, modelKey, isNative, fallbackHue) {
     var corr = MODEL_CORRECTIONS[modelKey] || { sat: 1, val: 1 };
+    if (NATIVE_HSV[modelKey]) native = NATIVE_HSV[modelKey];
     var out = { mode: 0, hueShift: 0, satMul: 1, valMul: 1, target: [1, 1, 1], natLum: Math.max((native.lum || 0.05) * (corr.center || 1), 0.004) };
     if (isNative) return out;
     var alb = solveAlbedo(targetHex);
