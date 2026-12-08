@@ -286,7 +286,7 @@
     // >=88% of the limiting dimension at a station. Phones get a taller wall
     // (height-limited fill ~90%, width overfills and look-drag reveals edges).
     var WH = Math.round(WW * clamp((vh / vw) * 0.94, 0.46, vw < 640 ? 1.35 : 0.72));
-    var P = Math.round(clamp(vw * 0.7, 420, 1100));
+    var P = Math.round(clamp(vw * 0.7, vw < 640 ? 300 : 420, 1100));
     var root = document.documentElement.style;
     root.setProperty("--wall-w", WW + "px");
     root.setProperty("--wall-vis-w", (WW + 120) + "px"); // visual wall overlaps corners (no seam/bleed)
@@ -298,15 +298,22 @@
     // the camera-to-wall distance. (The old formula omitted the +P term, so
     // stations rendered at roughly half the intended size.)
     function distFor(fw, fh) { return Math.max(WW * P / (vw * fw) - P, WH * P / (vh * fh) - P); }
-    var d = vw < 640 ? distFor(1.45, 0.9) : distFor(0.95, 0.92); // phones stand closer; look-drag reveals edges
+    var phone = vw < 640;
+    // Phones: grid stations fit all 4 columns inside the screen width
+    // (content ≈ 96% of vw); the clothing station stands closer so the
+    // coverflow center jacket fills the screen and side jackets peek.
+    var d = phone ? distFor(0.98, 0.62) : distFor(0.95, 0.92);
     d = clamp(d, 40, HALF * 1.3);
+    var dCloth = phone ? clamp(WW * P / (vw * 2.0) - P, 40, HALF * 1.3) : d;
     roomP = P;
     stations = {
       // Measured with a CSS-3D projection simulator: at 1920x1000 shoes 100%,
       // caps 84%, bags 75% visible; corner pillars at 24%/70% of width
       // (off-center); at 390x844 shoes fill the view, pillar at 94%.
-      overview: { x: 500, y: 0, z: -1200, yaw: STATION_YAW.overview, pitch: -6.5 },
-      clothing: { x: 0, y: 0, z: -HALF + d, yaw: STATION_YAW.clothing, pitch: 0 },
+      overview: phone
+        ? { x: 360, y: 40, z: -950, yaw: 166, pitch: -15 }
+        : { x: 500, y: 0, z: -1200, yaw: STATION_YAW.overview, pitch: -6.5 },
+      clothing: { x: 0, y: 0, z: -HALF + dCloth, yaw: STATION_YAW.clothing, pitch: 0 },
       caps: { x: HALF - d, y: 0, z: 0, yaw: STATION_YAW.caps, pitch: 0 },
       shoes: { x: 0, y: 0, z: HALF - d, yaw: STATION_YAW.shoes, pitch: 0 },
       bags: { x: -HALF + d, y: 0, z: 0, yaw: STATION_YAW.bags, pitch: 0 }
@@ -579,17 +586,23 @@
     if (suppressTimer) clearTimeout(suppressTimer);
     suppressTimer = setTimeout(function () { suppressNextClick = false; }, 600);
   }
-  scene.addEventListener("click", function (e) {
+  /* The suppressor lives on document, not scene: the tap's native click is
+     hit-tested after the tap action runs, so when the action opens the
+     product sheet the click can land on the sheet's own buttons (outside
+     .scene) and must still be swallowed. */
+  document.addEventListener("click", function (e) {
     if (!suppressNextClick) return;
     if (e.detail === 0) return; // keyboard-generated click: always honor
     suppressNextClick = false;
     e.preventDefault(); e.stopPropagation();
   }, true);
+  var lastPointerType = "mouse";
   scene.addEventListener("pointerdown", function (e) {
     if (walking) return;
     if (e.isPrimary === false) return;
     if (e.button !== undefined && e.button !== 0) return;
     if (e.target.closest(".pill-nav,.filter-bar,.hero")) return;
+    lastPointerType = e.pointerType || "mouse";
     startX = e.clientX; startY = e.clientY; lastX = e.clientX; lastY = e.clientY;
     lastT = performance.now(); downT = lastT; downId = e.pointerId;
     dragActive = false; dragMoved = false; yawVel = 0; overshoot = 0;
@@ -616,7 +629,9 @@
     lookPitch = clamp(lookPitch + dy * 0.04, -8, 8);
     lastX = e.clientX; lastY = e.clientY; lastT = now;
     applyCam();
-    if (overshoot > 130) {
+    // Touch swipes are short (screen width), so the walk triggers sit lower
+    // for touch: a brisk flick or a shorter push past the look edge walks.
+    if (overshoot > (lastPointerType === "touch" ? 60 : 130)) {
       var dir = lookYaw > 0 ? 1 : -1;
       startX = null; dragActive = false;
       scene.classList.remove("dragging");
@@ -650,7 +665,9 @@
     armClickSuppressor();
     if (walking) return;
     // A fast flick toward a look edge walks to the adjacent station.
-    if (Math.abs(yawVel) > 0.22 && Math.abs(lookYaw) > 20) {
+    var flickVel = lastPointerType === "touch" ? 0.12 : 0.22;
+    var flickLook = lastPointerType === "touch" ? 16 : 20;
+    if (Math.abs(yawVel) > flickVel && Math.abs(lookYaw) > flickLook) {
       walkStep(lookYaw > 0 ? 1 : -1);
       return;
     }
