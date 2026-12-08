@@ -9,8 +9,8 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2714%27%20fill%3D%27%23141414%27%2F%3E%3Cg%20transform%3D%27translate%286%2015%29%20scale%28.72%29%27%3E%3Crect%20x%3D%270%27%20y%3D%2721.5%27%20width%3D%279%27%20height%3D%277%27%20rx%3D%273.5%27%20fill%3D%27%23FFFFFF%27%2F%3E%3Crect%20x%3D%2763%27%20y%3D%2721.5%27%20width%3D%279%27%20height%3D%277%27%20rx%3D%273.5%27%20fill%3D%27%23FFFFFF%27%2F%3E%3Cpath%20fill%3D%27%23FFFFFF%27%20fill-rule%3D%27evenodd%27%20d%3D%27M22%2010H50a14%2014%200%200%201%2014%2014v4a12%2012%200%200%201-12%2012h-6.5a9.5%209.5%200%200%200-19%200H20a12%2012%200%200%201-12-12v-4a14%2014%200%200%201%2014-14ZM15%2025Q24.5%2016.5%2034%2025Q24.5%2033.5%2015%2025ZM38%2025Q47.5%2016.5%2057%2025Q47.5%2033.5%2038%2025Z%27%2F%3E%3Ccircle%20cx%3D%2724.5%27%20cy%3D%2725%27%20r%3D%273.4%27%20fill%3D%27%23C75B2B%27%2F%3E%3Ccircle%20cx%3D%2747.5%27%20cy%3D%2725%27%20r%3D%273.4%27%20fill%3D%27%23C75B2B%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E">
 <link rel="preconnect" href="https://images.pexels.com">
 <link rel="preconnect" href="https://images.unsplash.com">
-<link rel="stylesheet" href="fonts.css?v=15">
-<link rel="stylesheet" href="styles.css?v=15">
+<link rel="stylesheet" href="fonts.css?v=16">
+<link rel="stylesheet" href="styles.css?v=16">
 <script type="importmap">
 {"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}
 </script>
@@ -200,12 +200,21 @@
         <div class="detail-3d-loading" id="detail3dLoading" hidden><span class="shimmer-bar"></span><span data-i18n="loading3d">بنجهز العرض ثلاثي الأبعاد…</span></div>
         <p class="detail-3d-hint" id="detail3dHint" data-i18n="view3dHint">اسحب للتدوير · قرّب بإصبعين أو العجلة</p>
       </div>
+      <div class="detail-tryon" id="detailTryOn" hidden>
+        <div class="detail-3d-loading" id="tryonLoading" hidden><span class="shimmer-bar"></span><span data-i18n="tryOnLoading">بنجهز الموديل على مقاسك…</span></div>
+        <p class="tryon-fail" id="tryonFail" hidden data-i18n="tryOnFail">العرض ثلاثي الأبعاد مش متاح على جهازك — دي صورة المنتج</p>
+        <p class="detail-3d-hint" id="tryonHint" data-i18n="view3dHint">اسحب للتدوير · قرّب بإصبعين أو العجلة</p>
+      </div>
       <span class="detail-counter" id="detailCounter"></span>
       <button class="heart-btn" id="detailHeart" type="button" aria-label="المفضلة"></button>
     </div>
     <button class="detail-nav prev" id="detailPrev" type="button" aria-label="السابق"><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button class="detail-nav next" id="detailNext" type="button" aria-label="التالي"><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div class="detail-body">
+      <div class="view-toggle" role="tablist" aria-label="view">
+        <button class="view-tab active" id="viewTabProduct" type="button" role="tab" aria-selected="true" data-i18n="productTab">المنتج</button>
+        <button class="view-tab" id="viewTabTryOn" type="button" role="tab" aria-selected="false" data-i18n="tryOnTab">جرّب على مقاسك</button>
+      </div>
       <div class="detail-head">
         <h2 id="detailName"></h2>
         <p class="detail-rating" id="detailRating"></p>
@@ -223,6 +232,41 @@
         </span>
         <div class="size-pills" id="detailSizes"></div>
         <p class="field-error" id="sizeError" hidden></p>
+      </div>
+      <div class="tryon-panel" id="tryonPanel" hidden>
+        <p class="outfit-line" id="outfitLine"></p>
+        <p class="outfit-hint" data-i18n="outfitHint">مرّر أو دوس على قطعة عشان تلبسها</p>
+        <div id="outfitStrips"></div>
+        <button class="cta-btn outfit-add" id="addOutfitBtn" type="button" data-i18n="addOutfit">أضف الإطلالة إلى السلة</button>
+        <div class="rec-card" id="recCard">
+          <span class="rec-title" data-i18n="recTitle">المقاس المناسب لك</span>
+          <strong class="rec-big" id="recBig"></strong>
+          <span class="rec-sub" id="recSub"></span>
+        </div>
+        <div class="meas-presets" id="measPresets"></div>
+        <div class="meas-row">
+          <label class="meas-label" for="tryHRange"><span data-i18n="heightLabel">الطول (سم)</span><span class="meas-val" id="tryHVal"></span></label>
+          <input id="tryHRange" type="range" min="140" max="200" step="1">
+        </div>
+        <div class="meas-row">
+          <label class="meas-label" for="tryWRange"><span data-i18n="weightLabel">الوزن (كجم)</span><span class="meas-val" id="tryWVal"></span></label>
+          <input id="tryWRange" type="range" min="40" max="140" step="1">
+        </div>
+        <div class="meas-row">
+          <label class="meas-check"><input id="tryChestOn" type="checkbox"><span data-i18n="chestOpt">عندي قياس الصدر</span></label>
+          <div class="meas-opt" id="tryChestField" hidden>
+            <label class="meas-label" for="tryCRange"><span data-i18n="chestLabel">محيط الصدر (سم)</span><span class="meas-val" id="tryCVal"></span></label>
+            <input id="tryCRange" type="range" min="75" max="145" step="1">
+          </div>
+        </div>
+        <div class="meas-row">
+          <label class="meas-check"><input id="tryWaistOn" type="checkbox"><span data-i18n="waistOpt">عندي قياس الخصر</span></label>
+          <div class="meas-opt" id="tryWaistField" hidden>
+            <label class="meas-label" for="tryWaRange"><span data-i18n="waistLabel">محيط الخصر (سم)</span><span class="meas-val" id="tryWaVal"></span></label>
+            <input id="tryWaRange" type="range" min="60" max="145" step="1">
+          </div>
+        </div>
+        <button class="meas-reset" id="tryReset" type="button" data-i18n="resetMeas">إعادة تعيين القياسات</button>
       </div>
       <div class="detail-actions">
         <div class="qty-stepper">
@@ -391,8 +435,10 @@
 <div class="confetti-wrap" id="confettiWrap" aria-hidden="true"></div>
 <div class="fly-layer" id="flyLayer" aria-hidden="true"></div>
 
-<script src="data.js?v=15"></script>
-<script src="app.js?v=15"></script>
-<script type="module" src="viewer3d.js?v=15"></script>
+<script src="data.js?v=16"></script>
+<script src="tryon-logic.js?v=16"></script>
+<script src="app.js?v=16"></script>
+<script type="module" src="viewer3d.js?v=16"></script>
+<script type="module" src="tryon3d.js?v=16"></script>
 </body>
 </html>
