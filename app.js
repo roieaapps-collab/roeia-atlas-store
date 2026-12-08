@@ -1145,11 +1145,29 @@
       });
     });
     var fine = window.matchMedia("(pointer:fine)").matches;
-    // Preserve strip scroll positions across rebuilds (hover previews
-    // rebuild the strips; losing scroll made far thumbnails unclickable).
+    // v19: build the strips ONCE and update classes in place after
+    // that. Rebuilding innerHTML on every hover preview removed the
+    // hovered button mid-press — Chrome then dropped the pointerdown
+    // entirely, so cross-section adds showed a preview chip but never
+    // committed (total excluded the piece, it flew back on leave).
+    // Stable buttons keep pointerdown/up, arrows and scroll intact.
+    var stripsEl = $("outfitStrips");
+    var needBuild = !stripsEl.dataset.built || stripsEl.dataset.lang !== state.lang;
+    if (!needBuild) {
+      stripsEl.querySelectorAll("[data-piece]").forEach(function (b) {
+        var sl = b.dataset.slot, id = b.dataset.piece;
+        b.classList.toggle("worn", !!(shown[sl] && shown[sl].id === id));
+        b.classList.toggle("committed", !!(state.outfit[sl] && state.outfit[sl].id === id));
+        b.classList.toggle("previewing", !!(state.outfitPreview && state.outfitPreview[sl] && state.outfitPreview[sl].id === id && !(state.outfit[sl] && state.outfit[sl].id === id)));
+      });
+      stripsEl.querySelectorAll("[data-ghost]").forEach(function (g) {
+        g.style.display = shown[g.dataset.ghost] ? "none" : "";
+      });
+    }
     var savedScroll = {};
-    $("outfitStrips").querySelectorAll(".slot-strip").forEach(function (st) { savedScroll[st.dataset.strip] = st.scrollLeft; });
-    $("outfitStrips").innerHTML = ["clothing", "caps", "shoes", "bags"].map(function (s) {
+    if (needBuild) {
+    stripsEl.querySelectorAll(".slot-strip").forEach(function (st) { savedScroll[st.dataset.strip] = st.scrollLeft; });
+    stripsEl.innerHTML = ["clothing", "caps", "shoes", "bags"].map(function (s) {
       var btns = catProducts(s).map(function (p) {
         var wornPiece = shown[s] && shown[s].id === p.id;
         var committed = state.outfit[s] && state.outfit[s].id === p.id;
@@ -1159,25 +1177,69 @@
         return '<button class="slot-piece' + (wornPiece ? " worn" : "") + (committed ? " committed" : "") + (soldOut ? " soldout" : "") + '" type="button" data-slot="' + s + '" data-piece="' + p.id + '" title="' + pName(p) + (soldOut ? " — " + t("stockOut") : "") + '" aria-label="' + pName(p) + '">' +
           '<img src="' + p.photo + '" alt="" loading="lazy" draggable="false">' + (soldOut ? '<span class="slot-soldout">' + t("stockOut") + "</span>" : "") + "</button>";
       }).join("");
-      var ghost = shown[s] ? "" : '<span class="slot-ghost">' + t("pickPiece") + "</span>";
+      var ghost = '<span class="slot-ghost" data-ghost="' + s + '"' + (shown[s] ? ' style="display:none"' : "") + ">" + t("pickPiece") + "</span>";
       return '<div class="slot-row"><span class="slot-label">' + t(SECTION_LABEL[s]) + '</span><div class="slot-wrap">' +
         '<button class="slot-arrow prev" type="button" data-strip-prev="' + s + '" aria-label="' + t("prevLabel") + '"><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
         '<div class="slot-strip" data-strip="' + s + '">' + ghost + btns + "</div>" +
         '<button class="slot-arrow next" type="button" data-strip-next="' + s + '" aria-label="' + t("nextLabel") + '"><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
         "</div></div>";
     }).join("");
-    $("outfitStrips").querySelectorAll(".slot-strip").forEach(function (st) {
+    stripsEl.dataset.built = "1"; stripsEl.dataset.lang = state.lang;
+    stripsEl.querySelectorAll(".slot-strip").forEach(function (st) {
       if (savedScroll[st.dataset.strip]) st.scrollLeft = savedScroll[st.dataset.strip];
     });
+    }
     $("outfitStrips").querySelectorAll("[data-piece]").forEach(function (b) {
       var p = byId(b.dataset.piece);
-      b.addEventListener("click", function () { commitPiece(b.dataset.slot, p); });
-      if (fine) b.addEventListener("mouseenter", function () {
+      // v19: commit is DELEGATED (below), not per-button. Hover
+      // previews rebuild the strips between pointerdown and
+      // pointerup, replacing the pressed button — a per-button click
+      // then never fires, so cross-section adds (e.g. jacket from the
+      // boot dialog) showed a preview chip but never committed: the
+      // outfit total excluded the piece and it flew back to its slot
+      // on mouseleave.
+      if (fine && !b.dataset.hoverBound) { b.dataset.hoverBound = "1"; b.addEventListener("mouseenter", function () {
         $("outfitStrips").querySelectorAll(".slot-piece.previewing").forEach(function (x) { x.classList.remove("previewing"); });
         b.classList.add("previewing");
         previewPiece(b.dataset.slot, p);
-      });
+      }); }
     });
+    // v19 delegated piece commit: record the pressed piece on
+    // pointerdown (stable container), commit on pointerup by piece
+    // id — immune to strip rebuilds mid-gesture. Keyboard clicks
+    // (detail 0) commit directly; a timestamp guard prevents the
+    // pointerup+click pair from double-committing.
+    if (!$("outfitStrips").dataset.commitBound) {
+      $("outfitStrips").dataset.commitBound = "1";
+      var downPiece = null, lastCommitAt = 0, lastCommitId = null;
+      var doCommit = function (slot, id) {
+        var now = Date.now();
+        if (id === lastCommitId && now - lastCommitAt < 400) return;
+        lastCommitAt = now; lastCommitId = id;
+        var p = byId(id);
+        if (p) commitPiece(slot, p);
+      };
+      $("outfitStrips").addEventListener("pointerdown", function (e) {
+        var b = e.target.closest && e.target.closest("[data-piece]");
+        downPiece = b ? { slot: b.dataset.slot, id: b.dataset.piece, x: e.clientX, y: e.clientY } : null;
+      });
+      // pointerup on window: a layout shift between down and up
+      // (preview chip growth) must not lose the commit.
+      window.addEventListener("pointerup", function (e) {
+        if (!downPiece) return;
+        var d = downPiece; downPiece = null;
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 6) return; // drag-scroll, not a tap
+        var b = e.target.closest && e.target.closest("[data-piece]");
+        if (b && b.dataset.piece !== d.id) return; // slid onto another piece
+        doCommit(d.slot, d.id);
+      });
+      $("outfitStrips").addEventListener("pointercancel", function () { downPiece = null; });
+      $("outfitStrips").addEventListener("click", function (e) {
+        if (e.detail !== 0) return; // pointer path handled above
+        var b = e.target.closest && e.target.closest("[data-piece]");
+        if (b) doCommit(b.dataset.slot, b.dataset.piece);
+      });
+    }
     // v17 strip scroll affordances: edge arrows + drag-scroll. Arrow
     // handling is DELEGATED from the stable container on pointerdown:
     // hover previews rebuild the strips mid-gesture, which orphaned
@@ -1230,6 +1292,8 @@
       });
     }
     $("outfitStrips").querySelectorAll(".slot-strip").forEach(function (strip) {
+      if (strip.dataset.dragBound) return;
+      strip.dataset.dragBound = "1";
       var drag = null;
       strip.addEventListener("pointerdown", function (e) {
         if (e.pointerType !== "mouse") return;

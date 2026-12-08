@@ -23,12 +23,15 @@
       neckY: 1.600, headTopY: 1.892, headCenterY: 1.720,
       headW: 0.205, headD: 0.251, headZc: 0.012,
       handX: 0.460, handY: 0.935, handZ: -0.024,
-      footX: 0.173, footLen: 0.348, footToeZ: 0.197, footHeelZ: -0.152, ankleY: 0.100,
-      // v18 measured leg/foot cross-sections (ground-relative meters):
-      // ankle joint center + size, calf center + size, foot yaw (toe-out).
-      ankleX: 0.152, ankleZ: -0.041, ankleW: 0.140, ankleD: 0.120,
-      calfX: 0.142, calfZ: -0.068, calfW: 0.159, calfD: 0.170,
-      footYaw: 0.143,
+      footX: 0.173, footLen: 0.349, footToeZ: 0.197, footHeelZ: -0.152, ankleY: 0.110,
+      // v19 measured leg/foot cross-sections (ground-relative meters,
+      // from human.gltf vertex bands): ankle narrowest at y≈0.11,
+      // calf widest at y≈0.22; foot toe tip (0.198,·,0.197), heel
+      // z=-0.152, foot width 0.169 (x 0.088..0.257).
+      ankleX: 0.143, ankleZ: -0.069, ankleW: 0.132, ankleD: 0.165,
+      calfX: 0.142, calfZ: -0.068, calfW: 0.158, calfD: 0.164, calfY: 0.220,
+      footW: 0.169, footToeX: 0.198, footHeelX: 0.149,
+      footYaw: 0.140,
       thighX: 0.118
     }
   };
@@ -113,25 +116,47 @@
       handX: a.handX * (0.85 + 0.15 * p.fChest),
       handY: yOf(a.handY, p),
       handZ: a.handZ,
-      footX: a.footX * (0.75 + 0.25 * p.fHip),
-      footLen: a.footLen * p.sLeg,
-      footToeZ: a.footToeZ * p.sLeg,
-      footHeelZ: a.footHeelZ * p.sLeg,
       thighX: a.thighX * (0.55 + 0.45 * p.fHip)
     };
-    // v18: morphed ankle/calf anchors (leg region scales around the leg
-    // axis with fCalf at ankle/calf heights — mirrors morphVertex).
-    var legAxisX = a.thighX * (0.55 + 0.45 * p.fHip);
-    var zCalf = 1 + (p.fCalf - 1) * 0.85;
-    p.anchors.ankleX = legAxisX + (a.ankleX - legAxisX) * p.fCalf;
-    p.anchors.ankleZ = -0.02 + (a.ankleZ + 0.02) * zCalf;
-    p.anchors.ankleW = a.ankleW * p.fCalf;
-    p.anchors.ankleD = a.ankleD * zCalf;
-    p.anchors.calfX = legAxisX + (a.calfX - legAxisX) * p.fCalf;
-    p.anchors.calfZ = -0.02 + (a.calfZ + 0.02) * zCalf;
-    p.anchors.calfW = a.calfW * p.fCalf;
-    p.anchors.calfD = a.calfD * zCalf;
-    p.anchors.footYaw = a.footYaw;
+    // v19: foot/leg anchors are the MORPHED positions of measured base
+    // sample points, so anchors can never drift from morphVertex (the
+    // v18 anchors scaled foot length by height while the morph scaled
+    // foot z by calf girth — at 175/120 the real foot was ~5cm longer
+    // than the anchor and the white sneaker toe poked out of the boot).
+    var toeP = morphVertex(a.footToeX, 0.003, a.footToeZ, p);
+    var heelP = morphVertex(a.footHeelX, 0.050, a.footHeelZ, p);
+    var footMinP = morphVertex(0.088, 0.030, 0.020, p);
+    var footMaxP = morphVertex(0.257, 0.020, 0.020, p);
+    var ankC = morphVertex(a.ankleX, a.ankleY, a.ankleZ, p);
+    var ankL = morphVertex(0.077, a.ankleY, a.ankleZ, p);
+    var ankR = morphVertex(0.209, a.ankleY, a.ankleZ, p);
+    var ankB = morphVertex(a.ankleX, a.ankleY, a.footHeelZ, p);
+    var ankF = morphVertex(a.ankleX, a.ankleY, 0.012, p);
+    var calfC = morphVertex(a.calfX, a.calfY, a.calfZ, p);
+    var calfL = morphVertex(0.063, a.calfY, a.calfZ, p);
+    var calfR = morphVertex(0.221, a.calfY, a.calfZ, p);
+    var calfB = morphVertex(a.calfX, a.calfY, -0.150, p);
+    var calfF = morphVertex(a.calfX, a.calfY, 0.014, p);
+    p.anchors.ankleX = ankC[0]; p.anchors.ankleY = ankC[1]; p.anchors.ankleZ = ankC[2];
+    p.anchors.ankleW = ankR[0] - ankL[0]; p.anchors.ankleD = ankF[2] - ankB[2];
+    p.anchors.calfX = calfC[0]; p.anchors.calfY = calfC[1]; p.anchors.calfZ = calfC[2];
+    p.anchors.calfW = calfR[0] - calfL[0]; p.anchors.calfD = calfF[2] - calfB[2];
+    p.anchors.footToeX = toeP[0]; p.anchors.footToeZ = toeP[2];
+    p.anchors.footHeelX = heelP[0]; p.anchors.footHeelZ = heelP[2];
+    p.anchors.footMinX = footMinP[0]; p.anchors.footMaxX = footMaxP[0];
+    p.anchors.footW = footMaxP[0] - footMinP[0];
+    p.anchors.footX = (footMinP[0] + footMaxP[0]) / 2;
+    // Foot direction = heel-center -> toe tip (ankle->toe overstates
+    // toe-out; the foot centerline runs heel to second toe).
+    p.anchors.footYaw = Math.atan2(toeP[0] - heelP[0], toeP[2] - heelP[2]);
+    // Morphed sole outline (right foot) for shoe containment checks.
+    p.anchors.footOutline = [
+      [0.198, 0.197], [0.235, 0.145], [0.257, 0.030], [0.215, -0.120],
+      [0.202, -0.132], [0.149, -0.152], [0.108, -0.132], [0.102, -0.090],
+      [0.097, 0.045], [0.150, 0.165]
+    ].map(function (pt) { var m = morphVertex(pt[0], 0.02, pt[1], p); return [m[0], m[2]]; });
+    var axx = Math.sin(p.anchors.footYaw), axz = Math.cos(p.anchors.footYaw);
+    p.anchors.footLen = (toeP[0] - heelP[0]) * axx + (toeP[2] - heelP[2]) * axz;
     return p;
   }
 
@@ -159,6 +184,21 @@
       var lz = -0.02 + (z + 0.02) * (1 + (fLeg - 1) * 0.85);
       x1 = mix(x1, lx, legBlend);
       z1 = mix(z1, lz, legBlend);
+    }
+
+    // v19 foot region: the foot (incl. the base model's own sneaker)
+    // scales in LENGTH with height only (sLeg around the ankle joint)
+    // and in width by a bounded factor — never lengthened by weight.
+    // The v18 morph scaled foot z by calf girth, so heavy bodies grew
+    // ~5cm of extra foot that burst out of the worn shoe.
+    var footWgt = 1 - smoothstep(0.045, 0.085, t);
+    if (footWgt > 0) {
+      var fwm = p.sLeg * clamp(1 + (p.fCalf - 1) * 0.30, 0.97, 1.12);
+      var fax = Math.sign(x || 1) * a.footX * (0.75 + 0.25 * p.fHip);
+      var fx2 = fax + (x - fax) * fwm;
+      var fz2 = a.ankleZ + (z - a.ankleZ) * p.sLeg;
+      x1 = mix(x1, fx2, footWgt);
+      z1 = mix(z1, fz2, footWgt);
     }
 
     // Arms: scale around the shoulder→hand axis. The arm region starts just
@@ -228,98 +268,206 @@
   };
 
   // Shoe facts (z-normalized: model length = 1, toe toward +Z for all
-  // four). v18: targetH = worn height/length after shaping (ankle boot,
-  // not mid-calf); shaftCzn = shaft center along the length (0=heel);
-  // shaftHalfW/D = measured mid-shaft half extents; ankleH = height of
-  // the ankle line; shaftShift moves the shaft forward in shaping so
-  // the shaft sits over the ankle joint without pushing the toe out.
+  // four). v19: profile = measured raw shaft cross-sections per height
+  // band [yn, halfW, zcZn, halfD] (yn from sole, zn from heel) — the
+  // shaping sets ABSOLUTE target radii from the leg profile instead
+  // of multiplying raw widths (v18 multiplied the wide heel/sole
+  // verts by the shaft factor and the boot flared like a bell).
+  // ballHalfW = raw max half-width at the ball (zn 0.5-0.7).
   var SHOE_FACTS = {
-    "shoe-sneaker": { hRatio: 0.714, wRatio: 0.435, targetH: 0.60, shaftCzn: 0.22, shaftHalfW: 0.168, shaftHalfD: 0.195, ankleH: 0.15, shaftShift: 0.05 },
-    "shoe-running": { hRatio: 0.502, wRatio: 0.390, targetH: 0.44, shaftCzn: 0.23, shaftHalfW: 0.151, shaftHalfD: 0.190, ankleH: 0.14, shaftShift: 0.05 },
-    "shoe-boot":    { hRatio: 0.850, wRatio: 0.418, targetH: 0.52, shaftCzn: 0.21, shaftHalfW: 0.143, shaftHalfD: 0.195, ankleH: 0.15, shaftShift: 0.05 },
-    "shoe-oxford":  { hRatio: 0.412, wRatio: 0.354, targetH: 0.38, shaftCzn: 0.21, shaftHalfW: 0.130, shaftHalfD: 0.200, ankleH: 0.13, shaftShift: 0.05 }
+    "shoe-sneaker": { heelFill: 0.03, breastDrop: 0.05, hRatio: 0.714, wRatio: 0.435, targetH: 0.60, shaftCzn: 0.267, ankleH: 0.15, ballHalfW: 0.218, widthProfile: [[0,0.139],[0.1,0.177],[0.2,0.187],[0.3,0.183],[0.4,0.179],[0.5,0.207],[0.6,0.218],[0.7,0.216],[0.8,0.199],[0.9,0.159],[1,0.02]], soleProfile: [[0,0.118],[0.05,0.138],[0.1,0.149],[0.15,0.153],[0.2,0.153],[0.3,0.153],[0.4,0.167],[0.5,0.192],[0.6,0.215],[0.7,0.216],[0.8,0.199],[0.9,0.159],[1,0.02]],
+      profile: [[0.05,0.177,0.247,0.247],[0.10,0.179,0.252,0.247],[0.15,0.174,0.254,0.245],[0.20,0.167,0.258,0.238],[0.25,0.157,0.263,0.234],[0.30,0.161,0.267,0.232],[0.35,0.169,0.267,0.233],[0.40,0.172,0.270,0.229],[0.45,0.173,0.262,0.227],[0.50,0.182,0.241,0.211],[0.55,0.187,0.242,0.198],[0.60,0.185,0.313,0.126],[0.65,0.174,0.359,0.071],[0.70,0.092,0.370,0.026]] },
+    "shoe-running": { heelFill: 0.06, breastDrop: 0.05, hRatio: 0.502, wRatio: 0.390, targetH: 0.44, shaftCzn: 0.287, ankleH: 0.14, ballHalfW: 0.195, widthProfile: [[0,0.156],[0.1,0.172],[0.2,0.172],[0.3,0.163],[0.4,0.172],[0.5,0.190],[0.6,0.195],[0.7,0.191],[0.8,0.173],[0.9,0.139],[1,0.02]], soleProfile: [[0,0.121],[0.05,0.156],[0.1,0.165],[0.15,0.172],[0.2,0.172],[0.3,0.161],[0.4,0.161],[0.5,0.182],[0.6,0.195],[0.7,0.191],[0.8,0.173],[0.85,0.131],[0.9,0.10],[1,0.02]],
+      profile: [[0.05,0.172,0.249,0.249],[0.10,0.172,0.248,0.248],[0.15,0.165,0.258,0.240],[0.20,0.159,0.267,0.230],[0.25,0.162,0.281,0.219],[0.30,0.163,0.287,0.211],[0.35,0.149,0.294,0.205],[0.40,0.151,0.302,0.198],[0.45,0.139,0.305,0.194]] },
+    "shoe-boot":    { heelFill: 0.105, breastDrop: 0.05, hRatio: 0.850, wRatio: 0.418, targetH: 0.52, shaftCzn: 0.250, ankleH: 0.15, ballHalfW: 0.209, widthProfile: [[0,0.132],[0.1,0.151],[0.2,0.157],[0.3,0.171],[0.4,0.192],[0.5,0.208],[0.6,0.209],[0.7,0.204],[0.8,0.183],[0.9,0.140],[1,0.02]], soleProfile: [[0,0.054],[0.05,0.102],[0.1,0.115],[0.15,0.120],[0.2,0.120],[0.25,0.120],[0.35,0.150],[0.45,0.191],[0.5,0.203],[0.6,0.209],[0.7,0.204],[0.8,0.183],[0.9,0.139],[1,0.02]],
+      profile: [[0.05,0.192,0.263,0.236],[0.10,0.190,0.259,0.240],[0.15,0.188,0.254,0.244],[0.20,0.181,0.250,0.249],[0.25,0.169,0.250,0.250],[0.30,0.158,0.250,0.250],[0.35,0.146,0.253,0.246],[0.40,0.135,0.263,0.236],[0.45,0.129,0.271,0.229],[0.50,0.129,0.280,0.219],[0.55,0.129,0.281,0.214],[0.60,0.126,0.275,0.208],[0.65,0.139,0.268,0.205],[0.70,0.139,0.264,0.204],[0.75,0.137,0.260,0.206],[0.80,0.136,0.258,0.204]] },
+    "shoe-oxford":  { heelFill: 0.05, breastDrop: 0.05, soleTuck: 0.02, hRatio: 0.412, wRatio: 0.354, targetH: 0.38, shaftCzn: 0.267, ankleH: 0.13, ballHalfW: 0.177, widthProfile: [[0,0.111],[0.1,0.125],[0.2,0.130],[0.3,0.145],[0.4,0.164],[0.5,0.176],[0.6,0.177],[0.7,0.173],[0.8,0.152],[0.9,0.115],[1,0.02]], soleProfile: [[0,0.088],[0.05,0.111],[0.1,0.121],[0.15,0.125],[0.2,0.126],[0.3,0.135],[0.4,0.154],[0.5,0.172],[0.6,0.177],[0.7,0.173],[0.8,0.152],[0.9,0.115],[1,0.02]],
+      profile: [[0.05,0.155,0.250,0.250],[0.10,0.154,0.250,0.249],[0.15,0.147,0.250,0.249],[0.20,0.136,0.252,0.247],[0.25,0.120,0.259,0.240],[0.30,0.131,0.267,0.233],[0.35,0.101,0.432,0.067]] }
   };
 
-  // v18 shoe fit (pure): length/height derive from foot length (height
-  // only); width grows with calf girth but is hard-bounded to <=1.12.
-  // The shoe is placed so its shaft center sits over the ankle joint,
-  // yawed with the foot's natural toe-out.
-  function shoeFit(p, modelKey) {
-    var A = p.anchors, f = SHOE_FACTS[modelKey];
-    var len = A.footLen * 1.05;
-    var widthMul = clamp(1 + (p.fCalf - 1) * 0.30, 0.97, 1.12);
-    // The shoe must always contain the foot: floor the width scale so
-    // shoe width >= foot width + 1.6cm (foot sides poked out at the
-    // ball when width came from length alone).
-    var footW = 0.144 * (0.75 + 0.25 * p.fCalf) * (A.footLen / 0.353);
-    var minSx = (footW + 0.016) / f.wRatio;
-    var sx = Math.max(len * widthMul, minSx), sy = len, sz = len;
-    // Tall shafts (boot/sneaker) must contain the calf; low shoes
-    // (running/oxford) only the ankle/heel.
-    var tallShaft = f.targetH * len > 0.16;
-    var shaftW = (tallShaft ? A.calfW : A.ankleW) + 0.014;
-    var shaftD = (tallShaft ? A.calfD : A.ankleD + 0.045) + 0.014;
-    var yaw = A.footYaw;
-    var zc = (f.shaftCzn + f.shaftShift - 0.5) * sz; // shaft center, shoe-local z
-    var cy = f.targetH * sy / 2;
-    var posR = [A.ankleX - zc * Math.sin(yaw), cy, A.ankleZ - zc * Math.cos(yaw) - 0.008];
-    var posL = [-A.ankleX + zc * Math.sin(yaw), cy, A.ankleZ - zc * Math.cos(yaw) - 0.008];
-    // Auto-shift so the shoe heel sits 1mm behind the foot heel; the
-    // remaining slack becomes toe allowance (~1-1.5cm at all heights).
-    var heelGap0 = (posR[2] - 0.5 * sz * Math.cos(yaw)) - A.footHeelZ;
-    var zShift = -(heelGap0 + 0.001);
-    posR[2] += zShift; posL[2] += zShift;
-    var toeZ = posR[2] + 0.5 * sz * Math.cos(yaw);
-    var heelZ = posR[2] - 0.5 * sz * Math.cos(yaw);
-    // Shaft world center (right) for alignment checks.
-    var shaftR = [posR[0] + zc * Math.sin(yaw), posR[2] + zc * Math.cos(yaw)];
-    return {
-      len: len, sx: sx, sy: sy, sz: sz, widthMul: widthMul, yaw: yaw,
-      shaftW: shaftW, shaftD: shaftD, targetH: f.targetH,
-      legAnkleW: A.ankleW, legCalfW: A.calfW,
-      legAnkleD: A.ankleD + 0.045, legCalfD: A.calfD,
-      posR: posR, posL: posL, toeZ: toeZ, heelZ: heelZ,
-      soleY: cy - f.targetH * sy / 2, shaftR: shaftR
-    };
+  // Leg half-width/depth at world height yw (ankle-to-calf blend).
+  function legHalfWAt(fit, yw) {
+    return mix(fit.ankleHalfW, fit.calfHalfW, smoothstep(fit.ankleYw, fit.calfYw, yw));
+  }
+  function legHalfDAt(fit, yw) {
+    return mix(fit.ankleHalfD, fit.calfHalfD, smoothstep(fit.ankleYw, fit.calfYw, yw));
+  }
+  // Raw shaft profile at normalized height yn (linear interp, clamped).
+  function shaftProfileAt(f, yn) {
+    var pr = f.profile;
+    if (yn <= pr[0][0]) return pr[0];
+    for (var i = 1; i < pr.length; i++) {
+      if (yn <= pr[i][0]) {
+        var a = pr[i - 1], b = pr[i], k = (yn - a[0]) / Math.max(1e-6, b[0] - a[0]);
+        return [yn, mix(a[1], b[1], k), mix(a[2], b[2], k), mix(a[3], b[3], k)];
+      }
+    }
+    return pr[pr.length - 1];
   }
 
-  // v18 shoe shaping (pure, normalized shoe space: length 1 centered,
-  // y in [-hRatio/2, hRatio/2]). Compresses the shaft to ankle-boot
-  // height, widens/deepens the shaft to hug the calf (the raw models'
-  // shafts are narrower than the leg and the calf poked through),
-  // pinches at the ankle, lowers the vamp, tapers the toe, trims the
-  // sole tip. Sole vertices (yn=0) keep y=0 exactly.
+  // Raw shoe width profile at zn (linear interp, clamped).
+  function widthProfileAt(f, zn) {
+    var wp = f.widthProfile;
+    if (zn <= wp[0][0]) return wp[0][1];
+    for (var i = 1; i < wp.length; i++) {
+      if (zn <= wp[i][0]) {
+        var a = wp[i - 1], b = wp[i];
+        return mix(a[1], b[1], (zn - a[0]) / Math.max(1e-6, b[0] - a[0]));
+      }
+    }
+    return wp[wp.length - 1][1];
+  }
+  function soleProfileAt(f, zn) {
+    var wp = f.soleProfile;
+    if (zn <= wp[0][0]) return wp[0][1];
+    for (var i = 1; i < wp.length; i++) {
+      if (zn <= wp[i][0]) {
+        var a = wp[i - 1], b = wp[i];
+        return mix(a[1], b[1], (zn - a[0]) / Math.max(1e-6, b[0] - a[0]));
+      }
+    }
+    return wp[wp.length - 1][1];
+  }
+  // Shaping taper applied to width at zn (must mirror shapeShoeVertex).
+  function shoeTaperAt(zn) {
+    return mix(1, 0.88, smoothstep(0.62, 0.95, zn)) *
+      mix(1, 0.96, (1 - smoothstep(0.02, 0.16, zn)) * 0.5) * 0.97;
+  }
+
+  // v19 shoe fit (pure): the worn shoe ENVELOPS the human foot incl.
+  // its built-in sneaker. The shoe sits on the foot CENTERLINE
+  // (heel->toe line; the ankle joint sits ~19mm medial of it, so the
+  // shaft is shifted medially in shaping to hug the leg). Length =
+  // morphed foot length + 26mm (heel allowance 2mm, toe >=8mm).
+  // Width: sx floored so every foot-outline point keeps >=4mm cover
+  // at the ball/toe; the narrow raw heel is widened in shaping.
+  function shoeFit(p, modelKey) {
+    var A = p.anchors, f = SHOE_FACTS[modelKey];
+    var axis = { x: Math.sin(A.footYaw), z: Math.cos(A.footYaw) };
+    var perp = { x: axis.z, z: -axis.x };
+    var O = { x: A.footHeelX, z: A.footHeelZ }; // heel point on centerline
+    var footAxisLen = A.footLen;
+    var len = footAxisLen + 0.026;
+    var widthMul = clamp(1 + (p.fCalf - 1) * 0.30, 0.97, 1.12);
+    var sy = len, sz = len;
+    var cy = f.targetH * sy / 2;
+    var centerFromHeel = -0.002 + len / 2;
+    var posR = [O.x + centerFromHeel * axis.x, cy, O.z + centerFromHeel * axis.z];
+    var posL = [-posR[0], cy, posR[2]];
+    var toeAllow = len - 0.002 - footAxisLen;
+    var heelAllow = 0.002;
+    // Ankle joint relative to the foot centerline.
+    var anklePerp = (A.ankleX - O.x) * perp.x + (A.ankleZ - O.z) * perp.z;
+    var ankleAlong = (A.ankleX - O.x) * axis.x + (A.ankleZ - O.z) * axis.z;
+    // Outline containment + heel target.
+    var sxFloor = 0, heelHalfW = 0;
+    A.footOutline.forEach(function (pt) {
+      var along = (pt[0] - O.x) * axis.x + (pt[1] - O.z) * axis.z;
+      var d = Math.abs((pt[0] - O.x) * perp.x + (pt[1] - O.z) * perp.z);
+      var zn = (along + 0.002) / len;
+      if (zn < 0.30) { if (d + 0.008 > heelHalfW) heelHalfW = d + 0.008; return; }
+      var need = (d + 0.004) / Math.max(0.02, soleProfileAt(f, zn) * shoeTaperAt(zn));
+      if (need > sxFloor) sxFloor = need;
+    });
+    var sx = Math.max(len * widthMul, sxFloor);
+    function heelKAt(zn) {
+      return clamp((heelHalfW / sx) / Math.max(0.02, soleProfileAt(f, zn)), 1, 1.85);
+    }
+    var widthContain = Infinity;
+    A.footOutline.forEach(function (pt) {
+      var along = (pt[0] - O.x) * axis.x + (pt[1] - O.z) * axis.z;
+      var d = Math.abs((pt[0] - O.x) * perp.x + (pt[1] - O.z) * perp.z);
+      var zn = (along + 0.002) / len;
+      var cover = soleProfileAt(f, zn) * shoeTaperAt(zn) * heelKAt(zn) * sx - d;
+      if (cover < widthContain) widthContain = cover;
+    });
+    // Shaft center: pull back toward the ankle joint (leave <=6mm fwd).
+    var shaftAlongFromHeel = 0.002 + f.shaftCzn * len;
+    var shaftErr = shaftAlongFromHeel - ankleAlong;
+    var shaftZNudge = -clamp(shaftErr - 0.006, 0, 0.024);
+    var shaftAlong = shaftAlongFromHeel + shaftZNudge;
+    var shaftR = [O.x + shaftAlong * axis.x + anklePerp * perp.x, O.z + shaftAlong * axis.z + anklePerp * perp.z];
+    var fit = {
+      len: len, sx: sx, sy: sy, sz: sz, widthMul: widthMul, yaw: A.footYaw,
+      targetH: f.targetH, toeAllow: toeAllow, heelAllow: heelAllow,
+      widthContain: widthContain, heelHalfW: heelHalfW,
+      anklePerp: anklePerp, shaftCxNorm: anklePerp / sx, shaftZNudge: shaftZNudge,
+      ankleHalfW: A.ankleW / 2, calfHalfW: A.calfW / 2,
+      ankleHalfD: A.ankleD / 2, calfHalfD: A.calfD / 2,
+      ankleYw: A.ankleY, calfYw: A.calfY,
+      easeW: 0.006, easeD: 0.007,
+      posR: posR, posL: posL,
+      toeZ: posR[2] + (len / 2) * axis.z, heelZ: posR[2] - (len / 2) * axis.z,
+      soleY: cy - f.targetH * sy / 2, shaftR: shaftR
+    };
+    fit.shaftTopYw = f.targetH * len;
+    fit.shaftTopHalfW = Math.min(legHalfWAt(fit, fit.shaftTopYw) + fit.easeW, fit.calfHalfW + 0.008);
+    fit.shaftAnkleHalfW = legHalfWAt(fit, fit.ankleYw) + fit.easeW;
+    return fit;
+  }
+
+  // v19 shoe shaping (pure, normalized shoe space: length 1 centered,
+  // y in [-hRatio/2, hRatio/2]). Height compresses to ankle-boot
+  // height; the shaft is set to an ABSOLUTE leg-hugging profile
+  // (ankle radius +6mm ease, top <= calf +8mm, no bell flare — sole
+  // verts are excluded from shaft widening) and shifted medially
+  // onto the ankle joint; the raw heel widens to contain the human
+  // heel; the sole keeps its full length (v18 trimmed the sole toe
+  // 4.5% and ate the toe allowance).
   function shapeShoeVertex(x, y, z, f, fit) {
     var yn = y + f.hRatio / 2, zn = z + 0.5;
     var kH = (f.targetH - f.ankleH) / (f.hRatio - f.ankleH);
     var yn2 = yn <= f.ankleH ? yn : f.ankleH + (yn - f.ankleH) * kH;
-    // Lower the instep/vamp slope (raw models read as galoshes).
-    var wv = smoothstep(0.42, 0.58, zn) * (1 - smoothstep(0.72, 0.88, zn));
-    if (yn2 > 0.19) yn2 = 0.19 + (yn2 - 0.19) * mix(1, 0.74, wv);
-    // Shaft hug: widen/deepen to the leg profile at this height
-    // (ankle narrow, calf wider — a constant calf-width shaft bellied
-    // out around the ankle in the first v18 render).
-    var ws = smoothstep(f.ankleH * 0.6, f.ankleH * 1.7, yn) * (1 - smoothstep(0.44, 0.60, zn));
+    // Gentle instep lowering (v18's 0.74 read as a cut-off toe cap).
+    var wv = smoothstep(0.50, 0.62, zn) * (1 - smoothstep(0.80, 0.92, zn));
+    if (yn2 > 0.20) yn2 = 0.20 + (yn2 - 0.20) * mix(1, 0.88, wv);
+    // Shaft weight first: heel widening must not fight the shaft's
+    // absolute profile where the shaft takes over (zn~0.25 overlap).
+    var ws = smoothstep(0.055, 0.13, yn) * (1 - smoothstep(0.46, 0.56, zn));
+    // Heel widening (raw heels are narrower than the human heel),
+    // sized from the SOLE-level profile (sole bottom corners are
+    // rounder than the upper outline).
+    var heelW = (1 - smoothstep(0.20, 0.34, zn)) * (1 - ws * smoothstep(0.30, 0.46, zn));
+    var heelMix = 1;
+    if (heelW > 0) {
+      var hk = clamp((fit.heelHalfW / fit.sx) / Math.max(0.02, soleProfileAt(f, zn)), 1, 1.85);
+      heelMix = mix(1, hk, heelW);
+      x = x * heelMix;
+    }
+    // Shaft absolute profile (above the sole only), centered on the
+    // ankle joint (medial shift + backward nudge from the fit).
     if (ws > 0) {
-      var yw = yn2 * fit.len; // world height of this vertex
-      var legW = mix(fit.legAnkleW, fit.legCalfW, smoothstep(0.10, 0.24, yw));
-      var legD = mix(fit.legAnkleD, fit.legCalfD, smoothstep(0.10, 0.24, yw));
-      var hwT = ((legW / 2) + 0.006) / fit.sx;
-      var fx = clamp(hwT / f.shaftHalfW, 0.85, 1.90);
-      x = x * mix(1, fx, ws);
-      var hdT = ((legD / 2) + 0.006) / fit.sz;
-      var fz = clamp(hdT / f.shaftHalfD, 0.85, 1.70);
-      var zc = f.shaftCzn - 0.5;
-      z = zc + (z - zc) * mix(1, fz, ws) + f.shaftShift * ws;
+      var yw = yn2 * fit.len;
+      var prof = shaftProfileAt(f, yn);
+      var tHW = Math.min(legHalfWAt(fit, yw) + fit.easeW, fit.calfHalfW + 0.008);
+      var tHD = legHalfDAt(fit, yw) + fit.easeD;
+      var kx = clamp((tHW / fit.sx) / prof[1] / heelMix, 0.55, 3.20);
+      x = x * mix(1, kx, ws) + fit.shaftCxNorm * ws;
+      var zc = prof[2] - 0.5;
+      var kz = clamp((tHD / fit.sz) / prof[3], 0.55, 3.20);
+      z = zc + (z - zc) * mix(1, kz, ws) + (fit.shaftZNudge / fit.sz) * ws;
     }
-    // Toe + heel taper, sole follows the upper outline (the raw white
-    // sole slab stuck out past the shaped upper on every body).
-    x = x * mix(1, 0.82, smoothstep(0.60, 0.94, zn));
-    x = x * mix(1, 0.94, (1 - smoothstep(0.02, 0.18, zn)) * 0.6);
-    if (yn < 0.055) {
-      x = x * 0.95;
-      z = z - 0.045 * smoothstep(0.82, 1.0, zn) + 0.008 * (1 - smoothstep(0.0, 0.10, zn));
+    // Heel breast flattening: sole bottoms curve up at the heel
+    // (breast), exposing the human sole's side wall below the breast
+    // line as a light wedge. Drop heel sole verts toward the ground.
+    if (yn < 0.07 && f.breastDrop) {
+      yn2 = yn2 - yn2 * (1 - smoothstep(0.16, 0.34, zn)) * smoothstep(0.07, 0.03, yn) * clamp(f.breastDrop * 20, 0, 1);
     }
+    // Heel sole fill: some models (boot) recess the sole center-back
+    // (heel breast) — the human sneaker sole heel showed through the
+    // recess as a white wedge. Pull center sole verts back to zn~0.
+    if (yn < 0.12 && f.heelFill) {
+      z -= f.heelFill * (1 - smoothstep(0.11, 0.24, zn)) * (1 - smoothstep(0.10, 0.20, Math.abs(x))) * smoothstep(0.12, 0.05, yn);
+      if (z < -0.498) z = -0.498; // never past the heel line (plate overhang)
+    }
+    // Sole back tuck: rounded heel counters (oxford) leave the sole
+    // bottom back edge sticking out behind the counter as a plate.
+    if (yn < 0.055 && f.soleTuck) z += f.soleTuck * (1 - smoothstep(0.0, 0.10, zn));
+    // Toe/heel taper; sole sits just inside the upper outline.
+    x = x * mix(1, 0.88, smoothstep(0.62, 0.95, zn));
+    x = x * mix(1, 0.96, (1 - smoothstep(0.02, 0.16, zn)) * 0.5);
+    if (yn < 0.055) x = x * 0.97;
+    if (z < -0.498) z = -0.498; // shaft z-expansion must not pass the heel line
     return [x, yn2 - f.targetH / 2, z];
   }
 
@@ -343,15 +491,18 @@
 
   // v18 cuff taper (pure): sleeve radius factor along the sleeve axis
   // (u: 0 at shoulder pivot, 1 at cuff) — cuffs hug the wrist.
-  // Sleeve taper: the jacket tube is scaled with chest width, which
-  // balloons the sleeves; pull the tube toward the arm axis along its
-  // length so the sleeve hugs the arm (radius ~ arm + 2.2cm at wrist).
+  // v19 sleeve taper: the jacket tube is scaled with chest width,
+  // which balloons the sleeves; pull the tube toward the arm axis
+  // along its whole length (radius ~ arm + 1.6cm at the wrist) with
+  // an extra elbow pinch so the forearm hugs instead of finning.
   function sleeveTaper(u, fArm) {
-    var end = clamp((0.050 * (fArm || 1) + 0.022) / 0.088, 0.68, 0.95);
-    return mix(1, end, smoothstep(0.25, 1.0, u));
+    var end = clamp((0.046 * (fArm || 1) + 0.016) / 0.088, 0.60, 0.92);
+    var t = mix(1, end, smoothstep(0.18, 0.82, u));
+    var e = Math.exp(-Math.pow((u - 0.55) / 0.16, 2));
+    return t * (1 - 0.10 * e);
   }
   function cuffTaper(u) {
-    return mix(1, 0.76, smoothstep(0.72, 1.0, u));
+    return mix(1, 0.70, smoothstep(0.70, 1.0, u));
   }
 
   // Arm axis x (one side) at world height y, from morphed anchors.
@@ -587,6 +738,10 @@
     garmentKeysFor: garmentKeysFor, sleeveBendAngle: sleeveBendAngle,
     armAxisXAt: armAxisXAt, yOf: yOf,
     shoeFit: shoeFit, shapeShoeVertex: shapeShoeVertex,
+    legHalfWAt: legHalfWAt, legHalfDAt: legHalfDAt, shaftProfileAt: shaftProfileAt,
+    widthProfileAt: widthProfileAt, soleProfileAt: soleProfileAt, shoeTaperAt: shoeTaperAt,
+    legHalfWAt: legHalfWAt, legHalfDAt: legHalfDAt, shaftProfileAt: shaftProfileAt,
+    widthProfileAt: widthProfileAt, soleProfileAt: soleProfileAt, shoeTaperAt: shoeTaperAt,
     hoodWeight: hoodWeight, hoodDownPoint: hoodDownPoint, cuffTaper: cuffTaper, sleeveTaper: sleeveTaper,
     SECTIONS: SECTIONS, emptyOutfit: emptyOutfit, cloneOutfit: cloneOutfit,
     dressPiece: dressPiece, outfitPieces: outfitPieces,

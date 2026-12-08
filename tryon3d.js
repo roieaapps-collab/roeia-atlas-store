@@ -32,6 +32,13 @@
   var humanMesh = null, basePositions = null, humanLoaded = false;
   var garmentCache = {}; // modelKey -> { modelKey, parts:[{key,group,materials,bendParts}] }
   var worn = {};         // section -> { product, color, entry, anim } | null
+  // v19 ghost fix: replaced pieces live in `returning` until their
+  // flight home ends and their parts are hidden. v18 kept a single
+  // `outgoing` slot on the new worn record — a second swap during the
+  // return flight dropped the older outgoing from the chain, so its
+  // parts were never hidden and duplicate jackets stacked at the slot.
+  var returning = {};    // section -> [ { product, color, entry, anim } ]
+  var outfitChain = Promise.resolve();
   var rafId = 0, visible = false, contextLost = false, failed = false;
   var loadToken = 0, repushPending = false;
   var pendingProduct = null, pendingColor = null, pendingOutfit = null;
@@ -252,12 +259,34 @@
     });
     garmentCache = {};
     worn = {};
+    returning = {};
   }
 
   // Rebuild a garment scene with plain float positions (source attributes
   // may be quantized/interleaved; sleeve bending writes raw positions),
   // recenter on the bbox center and normalize by the type's axis.
-  function prepareGarment(gltf, normalizeAxis, doubleSide) {
+  // v19 material-level dark lift (try-on only): soft-knee lift for
+  // dark low-saturation texels (the ski jacket's slate yoke), applied
+  // in linear space before the recolor matrix. Saturation-gated so
+  // the colored body is untouched; per-model so true-black garments
+  // (duffel, caps) never lift. Lighting increases were exhausted —
+  // the yoke still read near-black on ANGLE while the product view
+  // (same texture) showed slate.
+  var DARK_LIFT = { "jacket-ski": { t: 0.30, k: 0.30 } };
+  function applyDarkLift(mat, cfg) {
+    var prev = mat.onBeforeCompile;
+    mat.onBeforeCompile = function (shader) {
+      prev(shader);
+      shader.uniforms.uLiftT = { value: cfg.t };
+      shader.uniforms.uLiftK = { value: cfg.k };
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform float uLiftT; uniform float uLiftK;")
+        .replace("if(uMode>0.5", "float _mx=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b));float _mn=min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b));float _sat=_mx>0.0001?(_mx-_mn)/_mx:0.0;float _lum=dot(diffuseColor.rgb,vec3(.299,.587,.114));float _gate=1.0-smoothstep(0.30,0.55,_sat);float _lift=uLiftK*max(0.0,uLiftT-_lum)*_gate;diffuseColor.rgb*=(_lum>0.0001?(_lum+_lift)/_lum:1.0);if(uMode>0.5");
+    };
+    mat.customProgramCacheKey = function () { return "roeia-recolor-lift"; };
+  }
+
+  function prepareGarment(gltf, normalizeAxis, doubleSide, modelKey) {
     var C = colorApi();
     var group = new THREE.Group();
     var materials = [];
@@ -265,6 +294,7 @@
     gltf.scene.traverse(function (o) {
       if (!o.isMesh) return;
       o.castShadow = true;
+      o.receiveShadow = false;
       var srcPos = o.geometry.attributes.position;
       var positions = new Float32Array(srcPos.count * 3);
       for (var i = 0; i < srcPos.count; i++) {
@@ -274,13 +304,27 @@
       }
       var geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      // v19: keep the model's own normals (the product viewer does).
+      // Recomputing smooth normals blurred hard panel edges and the
+      // yoke shaded darker than the product view.
+      var srcNrm = o.geometry.attributes.normal;
+      if (srcNrm) {
+        var normals = new Float32Array(srcNrm.count * 3);
+        for (var ni = 0; ni < srcNrm.count; ni++) {
+          normals[ni * 3] = srcNrm.getX(ni);
+          normals[ni * 3 + 1] = srcNrm.getY(ni);
+          normals[ni * 3 + 2] = srcNrm.getZ(ni);
+        }
+        geo.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+      }
       if (o.geometry.attributes.uv) geo.setAttribute("uv", o.geometry.attributes.uv);
       if (o.geometry.index) geo.setIndex(o.geometry.index);
-      geo.computeVertexNormals();
+      if (!srcNrm) geo.computeVertexNormals();
       o.geometry = geo;
       meshes.push(o);
       (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) {
         if (C) { C.applyTintShader(m); m.userData.nativeHSV = C.measureNativeHSV(m); }
+        if (DARK_LIFT[modelKey]) applyDarkLift(m, DARK_LIFT[modelKey]);
         // v17 parity: garments get full env light so neutral panels
         // (slate shoulders/soles) match the product view's tone.
         // v18: 1.6 (was 1.25) — ANGLE renders darker than SwiftShader.
@@ -355,12 +399,12 @@
         var t = byv + 0.5;
         var lx = Math.abs(bxv);
         var u = Math.min(1, Math.max(0, ((lx - ax) * abx + (byv - ay) * aby) / abLen2));
-        var dist = Math.hypot(lx - (ax + abx * u), byv - (ay + aby * u));
+        var dist = Math.hypot(lx - (ax + abx * u), byv - (ay + aby * u)) + Math.abs(bz) * 0.30;
         // v18 yoke fix: bend weight starts OUTSIDE the armhole so the
         // chest/shoulder yoke keeps its original normals (partial bend
         // weights there tilted recomputed normals down and the yoke
         // read near-black on ANGLE while sleeves stayed slate).
-        var w = L.smoothstep(0.17, 0.09, dist) * (1 - L.smoothstep(0.80, 0.90, t)) * L.smoothstep(px + 0.01, px + 0.07, lx);
+        var w = L.smoothstep(0.24, 0.12, dist) * (1 - L.smoothstep(0.80, 0.90, t)) * L.smoothstep(px + 0.01, px + 0.07, lx);
         var x = bxv, y = byv, zz = bz;
         if (w > 0) {
           var s = Math.sign(bxv || 1);
@@ -473,7 +517,7 @@
     var parts = [];
     for (var i = 0; i < keys.length; i++) {
       var gltf = await loader.loadAsync(product.model);
-      var part = prepareGarment(gltf, axis, keys[i].slice(-2) === "-l");
+      var part = prepareGarment(gltf, axis, keys[i].slice(-2) === "-l", modelKey);
       part.key = keys[i];
       parts.push(part);
     }
@@ -519,7 +563,7 @@
     var f = L.SHOE_FACTS[g.modelKey];
     if (!f) return;
     var fit = L.shoeFit(state.params, g.modelKey);
-    var key = g.modelKey + "|" + Math.round(state.params.fCalf * 60) + "|" + Math.round(state.params.sLeg * 60);
+    var key = g.modelKey + "|" + Math.round(fit.sx * 200) + "|" + Math.round(fit.len * 200) + "|" + Math.round(state.params.fCalf * 60);
     if (g.shapeKey === key) return;
     g.shapeKey = key;
     g.bendParts.forEach(function (part) {
@@ -591,12 +635,34 @@
     if (!state.params) return;
     L.SECTIONS.forEach(function (section) {
       var w = worn[section];
-      if (!w) return;
-      if (w.anim && now - w.anim.t0 >= w.anim.dur) {
-        if (w.anim.dir === "out") { worn[section] = null; return; }
-        w.anim = null;
+      if (w) {
+        if (w.anim && now - w.anim.t0 >= w.anim.dur) {
+          if (w.anim.dir === "out") { worn[section] = null; w = null; }
+          else w.anim = null;
+        }
+        if (w) w.entry.parts.forEach(function (g) { g.modelKey = w.entry.modelKey; placePart(g, section, w.anim, now); });
       }
-      w.entry.parts.forEach(function (g) { g.modelKey = w.entry.modelKey; placePart(g, section, w.anim, now); });
+      var ret = returning[section];
+      if (ret && ret.length) {
+        returning[section] = ret.filter(function (r) {
+          if (now - r.anim.t0 >= r.anim.dur) {
+            r.entry.parts.forEach(function (g) { g.group.visible = false; });
+            return false;
+          }
+          r.entry.parts.forEach(function (g) { g.modelKey = r.entry.modelKey; placePart(g, section, r.anim, now); });
+          return true;
+        });
+      }
+    });
+    // Visibility invariant: only worn + returning entries may show.
+    var live = [];
+    L.SECTIONS.forEach(function (section) {
+      if (worn[section]) live.push(worn[section].entry);
+      (returning[section] || []).forEach(function (r) { live.push(r.entry); });
+    });
+    Object.keys(garmentCache).forEach(function (k) {
+      var e = garmentCache[k];
+      if (live.indexOf(e) === -1) e.parts.forEach(function (g) { g.group.visible = false; });
     });
   }
 
@@ -613,8 +679,15 @@
   }
 
   // Dress/swap/undress sections to match the outfit. Changes fly;
-  // same-product color changes only recolor.
-  async function setOutfit(outfit) { pendingOutfit = outfit;
+  // same-product color changes only recolor. Serialized (v19): rapid
+  // hover previews/clicks queue instead of racing load+swap steps.
+  function setOutfit(outfit) {
+    pendingOutfit = outfit;
+    outfitChain = outfitChain.then(function () { return applyOutfit(outfit); });
+    return outfitChain;
+  }
+
+  async function applyOutfit(outfit) { pendingOutfit = outfit;
     if (!visible || failed || !humanLoaded) return;
     var token = loadToken;
     for (var si = 0; si < L.SECTIONS.length; si++) {
@@ -623,7 +696,11 @@
       var cur = worn[section];
       var curId = cur && cur.anim && cur.anim.dir === "out" ? null : (cur ? cur.product.id : null);
       if (!want) {
-        if (cur && curId) cur.anim = { dir: "out", t0: performance.now(), dur: reducedMotion ? 1 : RETURN_MS };
+        if (cur && curId) {
+          cur.anim = { dir: "out", t0: performance.now(), dur: reducedMotion ? 1 : RETURN_MS };
+          (returning[section] = returning[section] || []).push(cur);
+          worn[section] = null;
+        }
         continue;
       }
       if (cur && curId === want.product.id) {
@@ -647,13 +724,20 @@
       var latest = pendingOutfit && pendingOutfit[section];
       if (!latest || latest.product.id !== want.product.id) continue;
       var prev = worn[section];
-      if (prev && prev.entry !== entry) {
-        // outgoing already animating out under its own entry reference
-        prev.entry.parts.forEach(function (g) { g.modelKey = prev.entry.modelKey; });
-        worn[section] = { product: want.product, color: want.color, entry: entry, anim: { dir: "in", t0: performance.now(), dur: reducedMotion ? 1 : FLY_MS }, outgoing: prev };
-      } else {
-        worn[section] = { product: want.product, color: want.color, entry: entry, anim: { dir: "in", t0: performance.now(), dur: reducedMotion ? 1 : FLY_MS } };
+      // Re-dressing a piece still flying home cancels its return, so
+      // exactly one scene instance of it exists.
+      if (returning[section]) {
+        returning[section] = returning[section].filter(function (r) { return r.entry !== entry; });
       }
+      if (prev && prev.entry !== entry) {
+        if (!prev.anim || prev.anim.dir !== "out") {
+          prev.anim = { dir: "out", t0: performance.now(), dur: reducedMotion ? 1 : RETURN_MS };
+        }
+        prev.entry.parts.forEach(function (g) { g.modelKey = prev.entry.modelKey; });
+        (returning[section] = returning[section] || []).push(prev);
+        if (prev.outgoing) { returning[section].push(prev.outgoing); prev.outgoing = null; }
+      }
+      worn[section] = { product: want.product, color: want.color, entry: entry, anim: { dir: "in", t0: performance.now(), dur: reducedMotion ? 1 : FLY_MS } };
       applyColorToEntry(entry, want.product, want.color);
       state.morphDirty = true;
     }
@@ -708,19 +792,6 @@
       var sw = Math.max(0.55, state.params.anchors.hipHalfW * 2 + 0.42);
       contactShadow.scale.set(sw, sw * 0.62, 1);
     }
-    // Outgoing pieces finish their return flight independently.
-    L.SECTIONS.forEach(function (section) {
-      var w = worn[section];
-      if (w && w.outgoing) {
-        var o = w.outgoing;
-        if (now - o.anim.t0 >= o.anim.dur) {
-          o.entry.parts.forEach(function (g) { g.group.visible = false; });
-          w.outgoing = null;
-        } else {
-          o.entry.parts.forEach(function (g) { g.modelKey = o.entry.modelKey; placePart(g, section, o.anim, now); });
-        }
-      }
-    });
     // v18: hood folds down/up smoothly as caps come and go.
     if (worn.clothing && worn.clothing.entry) {
       var cf = L.GARMENT_FACTS[worn.clothing.entry.modelKey];
@@ -858,9 +929,24 @@
   }
 
   window.addEventListener("resize", function () { if (visible) resize(); });
+  // Test hook (ghost stress): visible garment parts vs the parts
+  // that should be visible (worn + returning).
+  function testCounts() {
+    var vis = 0, wornN = 0, retN = 0;
+    Object.keys(garmentCache).forEach(function (k) {
+      garmentCache[k].parts.forEach(function (g) { if (g.group.visible) vis++; });
+    });
+    L.SECTIONS.forEach(function (section) {
+      if (worn[section]) wornN += worn[section].entry.parts.length;
+      (returning[section] || []).forEach(function (r) { retN += r.entry.parts.length; });
+    });
+    return { visibleParts: vis, wornParts: wornN, returningParts: retN, cacheEntries: Object.keys(garmentCache).length };
+  }
+
   window.RoeiaTryOn = {
     show: show, setColor: setColor, setPieceColor: setPieceColor,
-    setOutfit: setOutfit, setMeasurements: setMeasurements, hide: hide
+    setOutfit: setOutfit, setMeasurements: setMeasurements, hide: hide,
+    _testCounts: testCounts
   };
   if (typeof window.__roeiaOnTryOnReady === "function") window.__roeiaOnTryOnReady();
 })();
