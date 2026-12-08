@@ -439,6 +439,10 @@ img,svg{display:block}
   width:calc(var(--u) * 4.2);height:calc(var(--u) * 4.2);border-radius:50%;background:#fff;box-shadow:var(--shadow-soft);
   font-size:calc(var(--u) * 1.7);line-height:1;display:inline-flex;align-items:center;justify-content:center;
 }
+/* Arrow glyphs (‹ › ←) are bidi-mirrored characters: in RTL context the
+   browser flips their rendered shape, so force LTR embedding on arrow
+   glyphs — the JS already picks the correct codepoint per language. */
+.cf-arrow,.detail-nav,.cta-arrow,.wall-chip span[aria-hidden="true"]{unicode-bidi:bidi-override;direction:ltr}
 .cf-arrow:hover{background:var(--ink);color:#fff}
 
 /* ---------- Hero (overview: compact card in the floor zone, clear of wall tiles) ---------- */
