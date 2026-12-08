@@ -121,7 +121,7 @@
     }
     // v17 three-point studio lighting: warm key (soft shadows), cool
     // fill, white rim — plus a gentle hemisphere so skin stays natural.
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xd8cfc0, 0.5));
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xe8e0d2, 0.9));
     var key = new THREE.DirectionalLight(0xfff2e6, 2.6);
     key.position.set(2.4, 3.6, 2.8);
     key.castShadow = true;
@@ -136,9 +136,16 @@
     scene.add(fill);
     // v17 parity: soft frontal fill at chest height so forward-facing
     // panels (jacket yoke) read the same slate as the product view.
-    var front = new THREE.DirectionalLight(0xfff6ec, 0.95);
-    front.position.set(0.4, 1.7, 3.4);
+    // v18: raised (1.3, higher) — on the user's ANGLE GPU the panels
+    // still read near-black and the face sat in hood shadow.
+    var front = new THREE.DirectionalLight(0xfff6ec, 1.3);
+    front.position.set(0.3, 1.9, 3.2);
     scene.add(front);
+    // v18 yoke fill: the shoulder/chest yoke faces up-forward; a soft
+    // top-front light lifts it to the product view's slate on ANGLE.
+    var topFill = new THREE.DirectionalLight(0xffffff, 1.3);
+    topFill.position.set(0, 3.4, 2.4);
+    scene.add(topFill);
     var rim = new THREE.DirectionalLight(0xffffff, 1.1);
     rim.position.set(-1.8, 2.6, -2.6);
     scene.add(rim);
@@ -276,7 +283,8 @@
         if (C) { C.applyTintShader(m); m.userData.nativeHSV = C.measureNativeHSV(m); }
         // v17 parity: garments get full env light so neutral panels
         // (slate shoulders/soles) match the product view's tone.
-        m.envMapIntensity = 1.25;
+        // v18: 1.6 (was 1.25) — ANGLE renders darker than SwiftShader.
+        m.envMapIntensity = 2.2;
         if (doubleSide) m.side = THREE.DoubleSide;
         materials.push(m);
       });
@@ -325,7 +333,9 @@
 
   // Rotate jacket sleeve vertices around the shoulder pivot so cuffs track
   // the arm axis. Works in garment-normalized space (H=1, centered).
-  function applySleeveBend(g, facts, theta) {
+  // v18: cuffs taper to the wrist (cuffTaper along the sleeve axis) and
+  // the hood folds down behind the neck when a cap is worn (hoodAmt).
+  function applySleeveBend(g, facts, theta, hoodAmt, fArm) {
     if (!g.bendParts) return;
     var px = facts.shoulderHalf, py = facts.pivotT - 0.5;
     var cos = Math.cos(theta), sin = Math.sin(theta);
@@ -346,20 +356,38 @@
         var lx = Math.abs(bxv);
         var u = Math.min(1, Math.max(0, ((lx - ax) * abx + (byv - ay) * aby) / abLen2));
         var dist = Math.hypot(lx - (ax + abx * u), byv - (ay + aby * u));
-        var w = L.smoothstep(0.17, 0.09, dist) * (1 - L.smoothstep(0.80, 0.90, t)) * L.smoothstep(px - 0.06, px + 0.02, lx);
-        var x = bxv, y = byv;
+        // v18 yoke fix: bend weight starts OUTSIDE the armhole so the
+        // chest/shoulder yoke keeps its original normals (partial bend
+        // weights there tilted recomputed normals down and the yoke
+        // read near-black on ANGLE while sleeves stayed slate).
+        var w = L.smoothstep(0.17, 0.09, dist) * (1 - L.smoothstep(0.80, 0.90, t)) * L.smoothstep(px + 0.01, px + 0.07, lx);
+        var x = bxv, y = byv, zz = bz;
         if (w > 0) {
           var s = Math.sign(bxv || 1);
-          var dx = Math.abs(bxv) - px, dy = byv - py;
+          // v18 cuff taper: pull the sleeve tube toward its axis near
+          // the cuff so the opening hugs the wrist instead of flaring.
+          var tap = Math.min(L.cuffTaper(u), L.sleeveTaper(u, fArm));
+          var axp = s * (ax + abx * u), ayp = ay + aby * u;
+          var tx = axp + (bxv - axp) * tap;
+          var ty = ayp + (byv - ayp) * tap;
+          var tz = bz * tap;
+          var dx = Math.abs(tx) - px, dy = ty - py;
           var stretch = facts.sleeveStretch || 1;
           var rx = s * (px + (dx * cos - dy * sin) * stretch);
           var ry = py + (dx * sin + dy * cos) * stretch;
           x = bxv + (rx - bxv) * w;
           y = byv + (ry - byv) * w;
+          zz = bz + (tz - bz) * w;
         }
-        v.set(x, y, bz).applyMatrix4(part.localInv);
+        // v18 hood fold-down (weight excludes sleeves/outer shoulders).
+        var hw = 0;
+        if (facts.hoodBaseT && hoodAmt > 0) {
+          var hd = L.hoodDownPoint(x, y, zz, facts, hoodAmt);
+          x = hd[0]; y = hd[1]; zz = hd[2]; hw = hd[3];
+        }
+        v.set(x, y, zz).applyMatrix4(part.localInv);
         pos.setXYZ(i, v.x, v.y, v.z);
-        if (part.bendW) part.bendW[i] = w;
+        if (part.bendW) part.bendW[i] = Math.max(w, hw);
       }
       pos.needsUpdate = true;
       part.mesh.geometry.computeVertexNormals();
@@ -380,6 +408,10 @@
         for (var r = 0; r < nrm.count; r++) {
           var bw = part.bendW ? part.bendW[r] : 0;
           if (bw >= 1) continue;
+          // v18 yoke: partial-weight verts (shoulder cap / yoke edge)
+          // keep their original normals outright; the blend tilted
+          // them down and the yoke read charcoal vs the product slate.
+          bw = bw < 0.35 ? 0 : bw * bw;
           nv3.set(
             part.origNLocal[r * 3] + (nrm.getX(r) - part.origNLocal[r * 3]) * bw,
             part.origNLocal[r * 3 + 1] + (nrm.getY(r) - part.origNLocal[r * 3 + 1]) * bw,
@@ -472,9 +504,41 @@
   // Fitted transform for one part key under current params.
   function fittedFor(key) {
     var cloth = worn.clothing;
-    var hooded = !!(cloth && cloth.entry && L.GARMENT_FACTS[cloth.entry.modelKey] && L.GARMENT_FACTS[cloth.entry.modelKey].hoodBaseT);
-    var T = L.garmentTransforms(state.params, { hooded: hooded });
+    var hoodedJacket = !!(cloth && cloth.entry && L.GARMENT_FACTS[cloth.entry.modelKey] && L.GARMENT_FACTS[cloth.entry.modelKey].hoodBaseT);
+    // v18: a worn cap folds the jacket hood down (cap seats normally).
+    var capWorn = !!(worn.caps && !(worn.caps.anim && worn.caps.anim.dir === "out"));
+    var T = L.garmentTransforms(state.params, { hooded: hoodedJacket, hoodDown: hoodedJacket && capWorn });
     return T[key];
+  }
+
+  // v18 shoe shaping: rewrite shoe geometry from its normalized base
+  // positions through L.shapeShoeVertex (shaft hug, ankle-boot height,
+  // toe taper). Re-run only when the body shape key changes.
+  function applyShoeShape(g) {
+    if (!g.bendParts || !state.params) return;
+    var f = L.SHOE_FACTS[g.modelKey];
+    if (!f) return;
+    var fit = L.shoeFit(state.params, g.modelKey);
+    var key = g.modelKey + "|" + Math.round(state.params.fCalf * 60) + "|" + Math.round(state.params.sLeg * 60);
+    if (g.shapeKey === key) return;
+    g.shapeKey = key;
+    g.bendParts.forEach(function (part) {
+      var pos = part.mesh.geometry.attributes.position;
+      if (!part.localInv) {
+        g.group.updateMatrixWorld(true);
+        var m = new THREE.Matrix4().copy(g.group.matrixWorld).invert().multiply(part.mesh.matrixWorld);
+        part.localInv = new THREE.Matrix4().copy(m).invert();
+      }
+      var v = new THREE.Vector3();
+      for (var i = 0; i < pos.count; i++) {
+        var s = L.shapeShoeVertex(part.base[i * 3], part.base[i * 3 + 1], part.base[i * 3 + 2], f, fit);
+        v.set(s[0], s[1], s[2]).applyMatrix4(part.localInv);
+        pos.setXYZ(i, v.x, v.y, v.z);
+      }
+      pos.needsUpdate = true;
+      part.mesh.geometry.computeVertexNormals();
+      part.mesh.geometry.computeBoundingSphere();
+    });
   }
 
   // Place one part: fitted transform, or interpolated from its slot
@@ -516,7 +580,11 @@
     g.group.scale.set(scl[0], scl[1], scl[2]);
     if (!anim) g.group.rotation.set(rotX, rotY, 0);
     var facts = L.GARMENT_FACTS[g.modelKey];
-    if (facts && state.params) applySleeveBend(g, facts, L.sleeveBendAngle(state.params, facts, t));
+    if (facts && state.params) {
+      var hoodAmt = (section === "clothing" && worn.clothing) ? (worn.clothing.hoodAmt || 0) : 0;
+      applySleeveBend(g, facts, L.sleeveBendAngle(state.params, facts, t), hoodAmt, state.params.fArm);
+    }
+    if (L.SHOE_FACTS[g.modelKey]) applyShoeShape(g);
   }
 
   function applyGarments(now) {
@@ -653,6 +721,15 @@
         }
       }
     });
+    // v18: hood folds down/up smoothly as caps come and go.
+    if (worn.clothing && worn.clothing.entry) {
+      var cf = L.GARMENT_FACTS[worn.clothing.entry.modelKey];
+      var capOn = !!(worn.caps && !(worn.caps.anim && worn.caps.anim.dir === "out"));
+      var hoodTarget = (cf && cf.hoodBaseT && capOn) ? 1 : 0;
+      var ha = worn.clothing.hoodAmt || 0;
+      worn.clothing.hoodAmt = ha + (hoodTarget - ha) * (reducedMotion ? 1 : 0.09);
+      if (Math.abs(worn.clothing.hoodAmt - hoodTarget) < 0.002) worn.clothing.hoodAmt = hoodTarget;
+    }
     applyGarments(now);
     if (pointers.size === 0) {
       orbit.theta += orbit.tVel * 16;

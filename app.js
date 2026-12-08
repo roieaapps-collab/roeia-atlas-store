@@ -59,10 +59,10 @@
       recSub: "الصدر {c} سم · الخصر {w} سم · مؤشر الكتلة {b}",
       outfitJacket: "الجاكيت", outfitCap: "الكاب", outfitShoe: "الحذاء", outfitBag: "الحقيبة",
       outfitHint: "مرّر أو دوس على قطعة عشان تلبسها",
-      addOutfit: "أضف الإطلالة إلى السلة", outfitAdded: "تمت إضافة الإطلالة إلى السلة",
+      addOutfit: "أضف الإطلالة إلى السلة", outfitAdded: "تمت إضافة الإطلالة إلى السلة", outfitAddedPartial: "تمت إضافة الإطلالة — قطعة نفدت من المخزون ولم تُضف",
       outfitTotal: "الإطلالة كاملة: {x}", pickPiece: "اختر قطعة", removePiece: "شيل القطعة",
       recWhyMeasured: "بناءً على محيط صدرك {c} سم", recWhyEst: "تقدير من الطول والوزن",
-      cmUnit: "سم", kgUnit: "كجم", capOverHood: "الكاب فوق قبعة الجاكيت"
+      cmUnit: "سم", kgUnit: "كجم", capOverHood: "القبعة تنزل لما تلبس الكاب"
     },
     en: {
       loading: "Preparing the store…", storeWord: "STORE",
@@ -119,10 +119,10 @@
       recSub: "Chest {c} cm · Waist {w} cm · BMI {b}",
       outfitJacket: "Jacket", outfitCap: "Cap", outfitShoe: "Shoes", outfitBag: "Bag",
       outfitHint: "Hover or tap a piece to dress him",
-      addOutfit: "Add outfit to cart", outfitAdded: "Outfit added to cart",
+      addOutfit: "Add outfit to cart", outfitAdded: "Outfit added to cart", outfitAddedPartial: "Outfit added — one piece is sold out and was not added",
       outfitTotal: "Full outfit: {x}", pickPiece: "Pick a piece", removePiece: "Remove piece",
       recWhyMeasured: "Based on your chest {c} cm", recWhyEst: "Estimated from height and weight",
-      cmUnit: "cm", kgUnit: "kg", capOverHood: "Cap over the jacket hood"
+      cmUnit: "cm", kgUnit: "kg", capOverHood: "Hood folds down with a cap"
     }
   };
 
@@ -1128,7 +1128,7 @@
       var dots = prod.colors.map(function (c) {
         return '<button class="odot' + (c === piece.color ? " active" : "") + '" type="button" data-odot="' + s + ":" + c + '" style="background:' + colorHex(c) + '" aria-label="' + colorName(c) + '" title="' + colorName(c) + '"></button>';
       }).join("");
-      chips.push('<span class="ochip"><span class="ochip-name">' + t(SECTION_LABEL[s]) + ": " + displayName(prod, piece.color) + '</span>' +
+      chips.push('<span class="ochip' + (prod.stock === "out" ? " soldout" : "") + '"><span class="ochip-name">' + t(SECTION_LABEL[s]) + ": " + displayName(prod, piece.color) + (prod.stock === "out" ? ' <span class="ochip-out">' + t("stockOut") + "</span>" : "") + '</span>' +
         '<span class="odots">' + dots + '</span>' +
         '<button class="oremove" type="button" data-oremove="' + s + '" aria-label="' + t("removePiece") + '" title="' + t("removePiece") + '">×</button></span>');
     });
@@ -1153,8 +1153,11 @@
       var btns = catProducts(s).map(function (p) {
         var wornPiece = shown[s] && shown[s].id === p.id;
         var committed = state.outfit[s] && state.outfit[s].id === p.id;
-        return '<button class="slot-piece' + (wornPiece ? " worn" : "") + (committed ? " committed" : "") + '" type="button" data-slot="' + s + '" data-piece="' + p.id + '" title="' + pName(p) + '" aria-label="' + pName(p) + '">' +
-          '<img src="' + p.photo + '" alt="" loading="lazy" draggable="false"></button>';
+        // v18: sold-out pieces stay dressable for preview but are
+        // badged — the cart payload skips them, so say so up front.
+        var soldOut = p.stock === "out";
+        return '<button class="slot-piece' + (wornPiece ? " worn" : "") + (committed ? " committed" : "") + (soldOut ? " soldout" : "") + '" type="button" data-slot="' + s + '" data-piece="' + p.id + '" title="' + pName(p) + (soldOut ? " — " + t("stockOut") : "") + '" aria-label="' + pName(p) + '">' +
+          '<img src="' + p.photo + '" alt="" loading="lazy" draggable="false">' + (soldOut ? '<span class="slot-soldout">' + t("stockOut") + "</span>" : "") + "</button>";
       }).join("");
       var ghost = shown[s] ? "" : '<span class="slot-ghost">' + t("pickPiece") + "</span>";
       return '<div class="slot-row"><span class="slot-label">' + t(SECTION_LABEL[s]) + '</span><div class="slot-wrap">' +
@@ -1267,7 +1270,9 @@
     });
     if (!payload.lines.length) return;
     payload.lines.forEach(function (line) { addToCart(byId(line.id), line.color, line.size, line.qty); });
-    toast(t("outfitAdded"));
+    // v18: never drop a piece silently (sold-out k12 vanished from the
+    // cart while the total counted it).
+    toast(payload.skipped.length ? t("outfitAddedPartial") : t("outfitAdded"));
     $("cartBtn").click();
   });
   var SIZE_ORDER = ["S", "M", "L", "XL", "XXL"];

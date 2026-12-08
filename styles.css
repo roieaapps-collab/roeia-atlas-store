@@ -1046,6 +1046,11 @@ body.overlay-open .pill-nav,body.overlay-open .drag-hint,body.overlay-open .filt
 }
 .slot-piece img{width:100%;height:100%;object-fit:cover;display:block}
 .slot-piece.worn{border-color:var(--accent);box-shadow:0 0 0 1.5px var(--accent)}
+.slot-piece{position:relative}
+.slot-piece.soldout img{filter:grayscale(.55);opacity:.62}
+.slot-soldout{position:absolute;inset-inline:2px;bottom:2px;background:rgba(20,20,20,.82);color:#fff;font-size:8.5px;font-weight:800;line-height:1.5;border-radius:5px;padding:0 2px;pointer-events:none}
+.ochip.soldout{opacity:.72;border-style:dashed}
+.ochip-out{background:#8a2f23;color:#fff;font-size:9.5px;font-weight:800;border-radius:99px;padding:1px 7px;vertical-align:1px}
 .slot-piece.committed:not(.worn){border-color:var(--ink)}
 .outfit-add{width:100%;margin:12px 0 4px}
 .outfit-add:disabled{opacity:.45}

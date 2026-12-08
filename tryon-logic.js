@@ -24,6 +24,11 @@
       headW: 0.205, headD: 0.251, headZc: 0.012,
       handX: 0.460, handY: 0.935, handZ: -0.024,
       footX: 0.173, footLen: 0.348, footToeZ: 0.197, footHeelZ: -0.152, ankleY: 0.100,
+      // v18 measured leg/foot cross-sections (ground-relative meters):
+      // ankle joint center + size, calf center + size, foot yaw (toe-out).
+      ankleX: 0.152, ankleZ: -0.041, ankleW: 0.140, ankleD: 0.120,
+      calfX: 0.142, calfZ: -0.068, calfW: 0.159, calfD: 0.170,
+      footYaw: 0.143,
       thighX: 0.118
     }
   };
@@ -114,6 +119,19 @@
       footHeelZ: a.footHeelZ * p.sLeg,
       thighX: a.thighX * (0.55 + 0.45 * p.fHip)
     };
+    // v18: morphed ankle/calf anchors (leg region scales around the leg
+    // axis with fCalf at ankle/calf heights — mirrors morphVertex).
+    var legAxisX = a.thighX * (0.55 + 0.45 * p.fHip);
+    var zCalf = 1 + (p.fCalf - 1) * 0.85;
+    p.anchors.ankleX = legAxisX + (a.ankleX - legAxisX) * p.fCalf;
+    p.anchors.ankleZ = -0.02 + (a.ankleZ + 0.02) * zCalf;
+    p.anchors.ankleW = a.ankleW * p.fCalf;
+    p.anchors.ankleD = a.ankleD * zCalf;
+    p.anchors.calfX = legAxisX + (a.calfX - legAxisX) * p.fCalf;
+    p.anchors.calfZ = -0.02 + (a.calfZ + 0.02) * zCalf;
+    p.anchors.calfW = a.calfW * p.fCalf;
+    p.anchors.calfD = a.calfD * zCalf;
+    p.anchors.footYaw = a.footYaw;
     return p;
   }
 
@@ -209,13 +227,132 @@
     "cap-pom":      { wMul: 1.10, yMul: 0.80, yOff: 0.10, zMul: 1.02, tilt: -0.02 }
   };
 
-  // Shoe facts (z-normalized: model length = 1, toe toward +Z for all four).
+  // Shoe facts (z-normalized: model length = 1, toe toward +Z for all
+  // four). v18: targetH = worn height/length after shaping (ankle boot,
+  // not mid-calf); shaftCzn = shaft center along the length (0=heel);
+  // shaftHalfW/D = measured mid-shaft half extents; ankleH = height of
+  // the ankle line; shaftShift moves the shaft forward in shaping so
+  // the shaft sits over the ankle joint without pushing the toe out.
   var SHOE_FACTS = {
-    "shoe-sneaker": { hRatio: 0.714, wRatio: 0.435 },
-    "shoe-running": { hRatio: 0.502, wRatio: 0.390 },
-    "shoe-boot":    { hRatio: 0.850, wRatio: 0.418 },
-    "shoe-oxford":  { hRatio: 0.412, wRatio: 0.354 }
+    "shoe-sneaker": { hRatio: 0.714, wRatio: 0.435, targetH: 0.60, shaftCzn: 0.22, shaftHalfW: 0.168, shaftHalfD: 0.195, ankleH: 0.15, shaftShift: 0.05 },
+    "shoe-running": { hRatio: 0.502, wRatio: 0.390, targetH: 0.44, shaftCzn: 0.23, shaftHalfW: 0.151, shaftHalfD: 0.190, ankleH: 0.14, shaftShift: 0.05 },
+    "shoe-boot":    { hRatio: 0.850, wRatio: 0.418, targetH: 0.52, shaftCzn: 0.21, shaftHalfW: 0.143, shaftHalfD: 0.195, ankleH: 0.15, shaftShift: 0.05 },
+    "shoe-oxford":  { hRatio: 0.412, wRatio: 0.354, targetH: 0.38, shaftCzn: 0.21, shaftHalfW: 0.130, shaftHalfD: 0.200, ankleH: 0.13, shaftShift: 0.05 }
   };
+
+  // v18 shoe fit (pure): length/height derive from foot length (height
+  // only); width grows with calf girth but is hard-bounded to <=1.12.
+  // The shoe is placed so its shaft center sits over the ankle joint,
+  // yawed with the foot's natural toe-out.
+  function shoeFit(p, modelKey) {
+    var A = p.anchors, f = SHOE_FACTS[modelKey];
+    var len = A.footLen * 1.05;
+    var widthMul = clamp(1 + (p.fCalf - 1) * 0.30, 0.97, 1.12);
+    // The shoe must always contain the foot: floor the width scale so
+    // shoe width >= foot width + 1.6cm (foot sides poked out at the
+    // ball when width came from length alone).
+    var footW = 0.144 * (0.75 + 0.25 * p.fCalf) * (A.footLen / 0.353);
+    var minSx = (footW + 0.016) / f.wRatio;
+    var sx = Math.max(len * widthMul, minSx), sy = len, sz = len;
+    // Tall shafts (boot/sneaker) must contain the calf; low shoes
+    // (running/oxford) only the ankle/heel.
+    var tallShaft = f.targetH * len > 0.16;
+    var shaftW = (tallShaft ? A.calfW : A.ankleW) + 0.014;
+    var shaftD = (tallShaft ? A.calfD : A.ankleD + 0.045) + 0.014;
+    var yaw = A.footYaw;
+    var zc = (f.shaftCzn + f.shaftShift - 0.5) * sz; // shaft center, shoe-local z
+    var cy = f.targetH * sy / 2;
+    var posR = [A.ankleX - zc * Math.sin(yaw), cy, A.ankleZ - zc * Math.cos(yaw) - 0.008];
+    var posL = [-A.ankleX + zc * Math.sin(yaw), cy, A.ankleZ - zc * Math.cos(yaw) - 0.008];
+    // Auto-shift so the shoe heel sits 1mm behind the foot heel; the
+    // remaining slack becomes toe allowance (~1-1.5cm at all heights).
+    var heelGap0 = (posR[2] - 0.5 * sz * Math.cos(yaw)) - A.footHeelZ;
+    var zShift = -(heelGap0 + 0.001);
+    posR[2] += zShift; posL[2] += zShift;
+    var toeZ = posR[2] + 0.5 * sz * Math.cos(yaw);
+    var heelZ = posR[2] - 0.5 * sz * Math.cos(yaw);
+    // Shaft world center (right) for alignment checks.
+    var shaftR = [posR[0] + zc * Math.sin(yaw), posR[2] + zc * Math.cos(yaw)];
+    return {
+      len: len, sx: sx, sy: sy, sz: sz, widthMul: widthMul, yaw: yaw,
+      shaftW: shaftW, shaftD: shaftD, targetH: f.targetH,
+      legAnkleW: A.ankleW, legCalfW: A.calfW,
+      legAnkleD: A.ankleD + 0.045, legCalfD: A.calfD,
+      posR: posR, posL: posL, toeZ: toeZ, heelZ: heelZ,
+      soleY: cy - f.targetH * sy / 2, shaftR: shaftR
+    };
+  }
+
+  // v18 shoe shaping (pure, normalized shoe space: length 1 centered,
+  // y in [-hRatio/2, hRatio/2]). Compresses the shaft to ankle-boot
+  // height, widens/deepens the shaft to hug the calf (the raw models'
+  // shafts are narrower than the leg and the calf poked through),
+  // pinches at the ankle, lowers the vamp, tapers the toe, trims the
+  // sole tip. Sole vertices (yn=0) keep y=0 exactly.
+  function shapeShoeVertex(x, y, z, f, fit) {
+    var yn = y + f.hRatio / 2, zn = z + 0.5;
+    var kH = (f.targetH - f.ankleH) / (f.hRatio - f.ankleH);
+    var yn2 = yn <= f.ankleH ? yn : f.ankleH + (yn - f.ankleH) * kH;
+    // Lower the instep/vamp slope (raw models read as galoshes).
+    var wv = smoothstep(0.42, 0.58, zn) * (1 - smoothstep(0.72, 0.88, zn));
+    if (yn2 > 0.19) yn2 = 0.19 + (yn2 - 0.19) * mix(1, 0.74, wv);
+    // Shaft hug: widen/deepen to the leg profile at this height
+    // (ankle narrow, calf wider — a constant calf-width shaft bellied
+    // out around the ankle in the first v18 render).
+    var ws = smoothstep(f.ankleH * 0.6, f.ankleH * 1.7, yn) * (1 - smoothstep(0.44, 0.60, zn));
+    if (ws > 0) {
+      var yw = yn2 * fit.len; // world height of this vertex
+      var legW = mix(fit.legAnkleW, fit.legCalfW, smoothstep(0.10, 0.24, yw));
+      var legD = mix(fit.legAnkleD, fit.legCalfD, smoothstep(0.10, 0.24, yw));
+      var hwT = ((legW / 2) + 0.006) / fit.sx;
+      var fx = clamp(hwT / f.shaftHalfW, 0.85, 1.90);
+      x = x * mix(1, fx, ws);
+      var hdT = ((legD / 2) + 0.006) / fit.sz;
+      var fz = clamp(hdT / f.shaftHalfD, 0.85, 1.70);
+      var zc = f.shaftCzn - 0.5;
+      z = zc + (z - zc) * mix(1, fz, ws) + f.shaftShift * ws;
+    }
+    // Toe + heel taper, sole follows the upper outline (the raw white
+    // sole slab stuck out past the shaped upper on every body).
+    x = x * mix(1, 0.82, smoothstep(0.60, 0.94, zn));
+    x = x * mix(1, 0.94, (1 - smoothstep(0.02, 0.18, zn)) * 0.6);
+    if (yn < 0.055) {
+      x = x * 0.95;
+      z = z - 0.045 * smoothstep(0.82, 1.0, zn) + 0.008 * (1 - smoothstep(0.0, 0.10, zn));
+    }
+    return [x, yn2 - f.targetH / 2, z];
+  }
+
+  // v18 hood-down (pure): hood vertices rotate back/down around the
+  // neck pivot so the hood rests behind the shoulders when a cap is
+  // worn. Weight excludes sleeves/outer shoulders (|x| falloff).
+  function hoodWeight(x, t, facts) {
+    if (!facts.hoodBaseT) return 0;
+    return smoothstep(facts.hoodBaseT - 0.03, facts.hoodBaseT + 0.10, t)
+      * (1 - smoothstep(0.17, 0.26, Math.abs(x)));
+  }
+  function hoodDownPoint(x, y, z, facts, amt) {
+    var w = hoodWeight(x, y + 0.5, facts) * clamp(amt, 0, 1);
+    if (w <= 0) return [x, y, z, 0];
+    var py = facts.hoodBaseT - 0.5 + 0.015, pz = -0.01;
+    var th = -1.85 * w, cos = Math.cos(th), sin = Math.sin(th);
+    var compact = 1 - 0.08 * w;
+    var dy = y - py, dz = z - pz;
+    return [x, py + (dy * cos - dz * sin) * compact, pz + (dy * sin + dz * cos) * compact, w];
+  }
+
+  // v18 cuff taper (pure): sleeve radius factor along the sleeve axis
+  // (u: 0 at shoulder pivot, 1 at cuff) — cuffs hug the wrist.
+  // Sleeve taper: the jacket tube is scaled with chest width, which
+  // balloons the sleeves; pull the tube toward the arm axis along its
+  // length so the sleeve hugs the arm (radius ~ arm + 2.2cm at wrist).
+  function sleeveTaper(u, fArm) {
+    var end = clamp((0.050 * (fArm || 1) + 0.022) / 0.088, 0.68, 0.95);
+    return mix(1, end, smoothstep(0.25, 1.0, u));
+  }
+  function cuffTaper(u) {
+    return mix(1, 0.76, smoothstep(0.72, 1.0, u));
+  }
 
   // Arm axis x (one side) at world height y, from morphed anchors.
   function armAxisXAt(y, p) {
@@ -294,9 +431,10 @@
 
     Object.keys(CAP_FACTS).forEach(function (k) {
       var f = CAP_FACTS[k];
-      // v17: with a hooded jacket worn, the cap sits OVER the hood —
-      // larger, higher, a touch forward — never clipped inside it.
-      var hooded = !!(opts && opts.hooded);
+      // v18: with a cap worn, a hooded jacket's hood folds DOWN behind
+      // the neck (hoodDown) and the cap seats normally on the head.
+      // Cap-over-hood (v17) read as a lump on the hood — retired.
+      var hooded = !!(opts && opts.hooded) && !(opts && opts.hoodDown);
       var capS = A.headW * f.wMul * (hooded ? 1.22 : 1);
       out[k] = {
         position: [0, A.headTopY - capS * (hooded ? f.yOff * 0.35 : f.yOff) + (hooded ? 0.035 : 0), A.headZc + 0.006 + (hooded ? 0.018 : 0)],
@@ -306,18 +444,14 @@
       };
     });
 
-    var shoeS = A.footLen * 1.06; // model normalized: length = 1 (toe room past the foot mesh)
-    var shoeCenterZ = (A.footToeZ + A.footHeelZ) / 2 + 0.004;
+    // v18: shoes fitted by shoeFit — length/height from foot length
+    // (height only), width bounded, shaft centered over the ankle
+    // joint, yawed with the foot. Geometry is shaped by
+    // shapeShoeVertex in the renderer (shaft hug, ankle-boot height).
     Object.keys(SHOE_FACTS).forEach(function (k) {
-      var f = SHOE_FACTS[k];
-      // Normalized geometry already carries the ratios (length 1, height
-      // hRatio, width wRatio), so the scale is uniform shoeS with small
-      // ease multipliers — world height = hRatio * scaleY.
-      var sy = shoeS * 1.02;
-      var sx = shoeS * 1.08;
-      var cy = (f.hRatio * sy / 2); // sole rests flat on the floor plane (v17: no sink)
-      out[k + "-r"] = { position: [A.footX, cy, shoeCenterZ], scale: [sx, sy, shoeS], rotationY: 0 };
-      out[k + "-l"] = { position: [-A.footX, cy, shoeCenterZ], scale: [-sx, sy, shoeS], rotationY: 0 };
+      var fit = shoeFit(p, k);
+      out[k + "-r"] = { position: fit.posR, scale: [fit.sx, fit.sy, fit.sz], rotationY: fit.yaw };
+      out[k + "-l"] = { position: fit.posL, scale: [-fit.sx, fit.sy, fit.sz], rotationY: -fit.yaw };
     });
 
     // Backpack hugs the back so its straps read over the shoulders from
@@ -390,13 +524,18 @@
     return { lines: lines, skipped: skipped };
   }
   // Pure outfit helpers (v17): total price + per-piece color change.
+  // v18: sold-out pieces are excluded from the purchasable total and
+  // reported in `unavailable` — previously the total counted a
+  // sold-out cap (k12) that the cart payload then silently dropped.
   function outfitTotal(outfit, byId) {
-    var total = 0, count = 0;
+    var total = 0, count = 0, unavailable = [];
     outfitPieces(outfit).forEach(function (piece) {
       var p = byId(piece.id);
-      if (p && typeof p.price === "number") { total += p.price; count++; }
+      if (!p) return;
+      if (p.stock === "out") { unavailable.push(piece.id); return; }
+      if (typeof p.price === "number") { total += p.price; count++; }
     });
-    return { total: total, count: count };
+    return { total: total, count: count, unavailable: unavailable };
   }
   function dressPieceColor(outfit, section, color) {
     var out = cloneOutfit(outfit);
@@ -447,6 +586,8 @@
     recommendSizes: recommendSizes, garmentTransforms: garmentTransforms,
     garmentKeysFor: garmentKeysFor, sleeveBendAngle: sleeveBendAngle,
     armAxisXAt: armAxisXAt, yOf: yOf,
+    shoeFit: shoeFit, shapeShoeVertex: shapeShoeVertex,
+    hoodWeight: hoodWeight, hoodDownPoint: hoodDownPoint, cuffTaper: cuffTaper, sleeveTaper: sleeveTaper,
     SECTIONS: SECTIONS, emptyOutfit: emptyOutfit, cloneOutfit: cloneOutfit,
     dressPiece: dressPiece, outfitPieces: outfitPieces,
     outfitCartPayload: outfitCartPayload, slotAnchor: slotAnchor,
