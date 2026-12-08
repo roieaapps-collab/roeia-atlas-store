@@ -82,8 +82,33 @@
     }
   }
 
+  var contactShadow = null, lastMeasAt = 0, smoothDist = 0;
+
+  function studioBackdrop() {
+    // Soft vertical studio gradient (fitting-room photo backdrop).
+    var c = document.createElement("canvas"); c.width = 16; c.height = 256;
+    var g = c.getContext("2d");
+    var grad = g.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, "#fdfcfa"); grad.addColorStop(0.55, "#f1ede6");
+    grad.addColorStop(0.78, "#e3ddd2"); grad.addColorStop(1, "#d5cec0");
+    g.fillStyle = grad; g.fillRect(0, 0, 16, 256);
+    var tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+  function radialShadowTexture() {
+    var c = document.createElement("canvas"); c.width = 256; c.height = 256;
+    var g = c.getContext("2d");
+    var grad = g.createRadialGradient(128, 128, 10, 128, 128, 126);
+    grad.addColorStop(0, "rgba(30,26,20,0.42)"); grad.addColorStop(0.55, "rgba(30,26,20,0.20)");
+    grad.addColorStop(1, "rgba(30,26,20,0)");
+    g.fillStyle = grad; g.fillRect(0, 0, 256, 256);
+    return new THREE.CanvasTexture(c);
+  }
+
   function createScene() {
     scene = new THREE.Scene();
+    scene.background = studioBackdrop();
     camera = new THREE.PerspectiveCamera(36, 1, 0.05, 60);
     // Reuse the product viewer's PMREM environment (same renderer): a
     // second PMREM generation crashes software GL stacks and would make
@@ -94,28 +119,48 @@
       var pmrem = new THREE.PMREMGenerator(renderer);
       scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     }
-    var key = new THREE.DirectionalLight(0xffffff, 2.2);
-    key.position.set(2.2, 3.4, 2.6);
+    // v17 three-point studio lighting: warm key (soft shadows), cool
+    // fill, white rim — plus a gentle hemisphere so skin stays natural.
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xd8cfc0, 0.5));
+    var key = new THREE.DirectionalLight(0xfff2e6, 2.6);
+    key.position.set(2.4, 3.6, 2.8);
     key.castShadow = true;
-    key.shadow.mapSize.set(512, 512);
+    key.shadow.mapSize.set(1024, 1024);
     key.shadow.camera.left = -1.4; key.shadow.camera.right = 1.4;
     key.shadow.camera.top = 2.6; key.shadow.camera.bottom = -0.4;
     key.shadow.bias = -0.0004;
+    key.shadow.radius = 5;
     scene.add(key);
-    var rim = new THREE.DirectionalLight(0xdfe8ff, 0.7);
-    rim.position.set(-2.4, 1.6, -2.2);
+    var fill = new THREE.DirectionalLight(0xdfe9ff, 0.9);
+    fill.position.set(-2.6, 1.8, 2.2);
+    scene.add(fill);
+    // v17 parity: soft frontal fill at chest height so forward-facing
+    // panels (jacket yoke) read the same slate as the product view.
+    var front = new THREE.DirectionalLight(0xfff6ec, 0.95);
+    front.position.set(0.4, 1.7, 3.4);
+    scene.add(front);
+    var rim = new THREE.DirectionalLight(0xffffff, 1.1);
+    rim.position.set(-1.8, 2.6, -2.6);
     scene.add(rim);
     var ground = new THREE.Mesh(
       new THREE.CircleGeometry(1.6, 48),
-      new THREE.ShadowMaterial({ opacity: 0.22 })
+      new THREE.ShadowMaterial({ opacity: 0.20 })
     );
     ground.rotation.x = -Math.PI / 2;
-    ground.position.y = 0.001;
+    ground.position.y = 0.0015;
     ground.receiveShadow = true;
     scene.add(ground);
+    // Soft contact shadow under the feet (scales with body width).
+    contactShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ map: radialShadowTexture(), transparent: true, depthWrite: false })
+    );
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = 0.001;
+    scene.add(contactShadow);
     var disc = new THREE.Mesh(
-      new THREE.CircleGeometry(0.85, 48),
-      new THREE.MeshStandardMaterial({ color: 0xe9e2d6, roughness: 0.95 })
+      new THREE.CircleGeometry(1.15, 48),
+      new THREE.MeshStandardMaterial({ color: 0xe7e0d2, roughness: 0.95 })
     );
     disc.rotation.x = -Math.PI / 2;
     disc.position.y = 0.0005;
@@ -229,7 +274,9 @@
       meshes.push(o);
       (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) {
         if (C) { C.applyTintShader(m); m.userData.nativeHSV = C.measureNativeHSV(m); }
-        m.envMapIntensity = 0.9;
+        // v17 parity: garments get full env light so neutral panels
+        // (slate shoulders/soles) match the product view's tone.
+        m.envMapIntensity = 1.25;
         if (doubleSide) m.side = THREE.DoubleSide;
         materials.push(m);
       });
@@ -245,7 +292,11 @@
     group.add(inner);
     group.visible = false;
     scene.add(group);
-    // Normalized-space base positions for jacket sleeve bending.
+    // Normalized-space base positions for jacket sleeve bending, plus
+    // the model's ORIGINAL normals (transformed): v17 blends bent
+    // normals back to the originals outside the sleeve so panel shading
+    // (yoke/side slate) matches the product viewer, which never
+    // recomputes normals.
     var bendParts = meshes.map(function (mesh) {
       mesh.updateWorldMatrix(true, false);
       var pos = mesh.geometry.attributes.position;
@@ -256,7 +307,18 @@
         v.set(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(mesh.matrixWorld).applyMatrix4(inv);
         base[i * 3] = v.x; base[i * 3 + 1] = v.y; base[i * 3 + 2] = v.z;
       }
-      return { mesh: mesh, base: base, localInv: null };
+      var origN = null;
+      var srcN = mesh.geometry.attributes.normal;
+      if (srcN) {
+        origN = new Float32Array(pos.count * 3);
+        var nm = new THREE.Matrix3().getNormalMatrix(new THREE.Matrix4().copy(inv).multiply(mesh.matrixWorld));
+        var nv = new THREE.Vector3();
+        for (var j = 0; j < pos.count; j++) {
+          nv.set(srcN.getX(j), srcN.getY(j), srcN.getZ(j)).applyMatrix3(nm).normalize();
+          origN[j * 3] = nv.x; origN[j * 3 + 1] = nv.y; origN[j * 3 + 2] = nv.z;
+        }
+      }
+      return { mesh: mesh, base: base, localInv: null, origN: origN, bendW: new Float32Array(pos.count) };
     });
     return { group: group, materials: materials, bendParts: bendParts };
   }
@@ -297,9 +359,36 @@
         }
         v.set(x, y, bz).applyMatrix4(part.localInv);
         pos.setXYZ(i, v.x, v.y, v.z);
+        if (part.bendW) part.bendW[i] = w;
       }
       pos.needsUpdate = true;
       part.mesh.geometry.computeVertexNormals();
+      // v17: restore original normals outside the bent sleeve so panel
+      // shading matches the product viewer (which keeps model normals).
+      if (part.origN) {
+        if (!part.origNLocal) {
+          var nm2 = new THREE.Matrix3().getNormalMatrix(part.localInv);
+          part.origNLocal = new Float32Array(part.origN.length);
+          var nv2 = new THREE.Vector3();
+          for (var q = 0; q < part.origN.length; q += 3) {
+            nv2.set(part.origN[q], part.origN[q + 1], part.origN[q + 2]).applyMatrix3(nm2).normalize();
+            part.origNLocal[q] = nv2.x; part.origNLocal[q + 1] = nv2.y; part.origNLocal[q + 2] = nv2.z;
+          }
+        }
+        var nrm = part.mesh.geometry.attributes.normal;
+        var nv3 = new THREE.Vector3();
+        for (var r = 0; r < nrm.count; r++) {
+          var bw = part.bendW ? part.bendW[r] : 0;
+          if (bw >= 1) continue;
+          nv3.set(
+            part.origNLocal[r * 3] + (nrm.getX(r) - part.origNLocal[r * 3]) * bw,
+            part.origNLocal[r * 3 + 1] + (nrm.getY(r) - part.origNLocal[r * 3 + 1]) * bw,
+            part.origNLocal[r * 3 + 2] + (nrm.getZ(r) - part.origNLocal[r * 3 + 2]) * bw
+          ).normalize();
+          nrm.setXYZ(r, nv3.x, nv3.y, nv3.z);
+        }
+        nrm.needsUpdate = true;
+      }
       part.mesh.geometry.computeBoundingSphere();
     });
   }
@@ -332,7 +421,10 @@
     geo.translate(0, -geo.boundingBox.min.y, 0); // feet at y=0
     geo.computeVertexNormals();
     var mat = srcMesh.material;
-    mat.envMapIntensity = 0.55;
+    // v17: richer base-clothing tone + natural skin under studio light.
+    mat.envMapIntensity = 0.75;
+    mat.roughness = 0.82;
+    if (mat.color) mat.color.set(0xf3ede4);
     humanMesh = new THREE.Mesh(geo, mat);
     humanMesh.castShadow = true;
     basePositions = Float32Array.from(geo.attributes.position.array);
@@ -379,7 +471,9 @@
 
   // Fitted transform for one part key under current params.
   function fittedFor(key) {
-    var T = L.garmentTransforms(state.params);
+    var cloth = worn.clothing;
+    var hooded = !!(cloth && cloth.entry && L.GARMENT_FACTS[cloth.entry.modelKey] && L.GARMENT_FACTS[cloth.entry.modelKey].hoodBaseT);
+    var T = L.garmentTransforms(state.params, { hooded: hooded });
     return T[key];
   }
 
@@ -406,11 +500,21 @@
       scl = [fromS[0] + (toS[0] - fromS[0]) * e, fromS[1] + (toS[1] - fromS[1]) * e, fromS[2] + (toS[2] - fromS[2]) * e];
       rotY = fromR + (toR - fromR) * e;
       rotX = rotX * e;
+      // v17 fly polish: gentle arc (rise then settle), a whisper of
+      // rotation mid-flight, and a 2.5% landing settle on arrival.
+      var arc = Math.sin(e * Math.PI);
+      pos[1] += arc * (anim.dir === "in" ? 0.14 : 0.10);
+      var rotZ = arc * 0.10 * (slot.position[0] < 0 ? 1 : -1) * (anim.dir === "in" ? 1 : -1);
+      if (anim.dir === "in" && k > 0.82) {
+        var settle = Math.sin(Math.min(1, (k - 0.82) / 0.18) * Math.PI) * 0.025;
+        scl = scl.map(function (s) { return s * (1 + settle); });
+      }
+      g.group.rotation.set(rotX, rotY, rotZ);
       if (k >= 1 && anim.dir === "out") { g.group.visible = false; }
     }
     g.group.position.set(pos[0], pos[1], pos[2]);
     g.group.scale.set(scl[0], scl[1], scl[2]);
-    g.group.rotation.set(rotX, rotY, 0);
+    if (!anim) g.group.rotation.set(rotX, rotY, 0);
     var facts = L.GARMENT_FACTS[g.modelKey];
     if (facts && state.params) applySleeveBend(g, facts, L.sleeveBendAngle(state.params, facts, t));
   }
@@ -513,20 +617,28 @@
     return moved;
   }
 
-  function fitDist() {
-    if (!state.params || !camera) return 3.9;
-    // Fit by height (the visual area is portrait): the full body fills
-    // the frame; slot anchors sit just off-frame and pieces fly in.
-    var h = state.params.anchors.headTopY * 1.10;
-    var fov = camera.fov * Math.PI / 180;
-    return (h / 2) / Math.tan(fov / 2) * 1.12;
+  function frameNow() {
+    if (!state.params || !camera) return { dist: 3.9, targetY: 0.95 };
+    return L.frameCamera(state.params, camera.aspect, camera.fov);
   }
 
   function loop(now) {
     if (!visible || !renderer || !scene || !camera) return;
     rafId = requestAnimationFrame(loop);
-    if (lerpMeasurements() || state.morphDirty) {
+    var movedNow = lerpMeasurements();
+    if (movedNow || state.morphDirty) {
       state.params = L.computeBodyParams(state.current); applyMorph(); state.morphDirty = false;
+    }
+    // v17 idle life: subtle breathing (±0.4% chest, 4s cycle), paused
+    // while measurements move, during pointer drag, or reduced motion.
+    if (humanMesh) {
+      var breathing = !reducedMotion && !movedNow && pointers.size === 0 && (now - lastMeasAt > 350);
+      var b = breathing ? Math.sin(now / 4000 * Math.PI * 2) * 0.004 : 0;
+      humanMesh.scale.set(1 + b, 1, 1 + b * 0.8);
+    }
+    if (contactShadow && state.params) {
+      var sw = Math.max(0.55, state.params.anchors.hipHalfW * 2 + 0.42);
+      contactShadow.scale.set(sw, sw * 0.62, 1);
     }
     // Outgoing pieces finish their return flight independently.
     L.SECTIONS.forEach(function (section) {
@@ -548,8 +660,13 @@
       orbit.tVel *= 0.94; orbit.pVel *= 0.94;
       if (!reducedMotion && now - orbit.last > 4000) orbit.theta -= 0.0016;
     }
-    if (!orbit.userZoomed) orbit.dist = fitDist();
-    var targetY = state.params ? state.params.anchors.headTopY * 0.50 : 0.95;
+    var frame = frameNow();
+    if (!orbit.userZoomed) {
+      // Smoothly glide to the framed distance (no jump when body resizes).
+      smoothDist = smoothDist ? smoothDist + (frame.dist - smoothDist) * 0.12 : frame.dist;
+      orbit.dist = smoothDist;
+    } else smoothDist = orbit.dist;
+    var targetY = frame.targetY;
     var sp = Math.sin(orbit.phi), cp = Math.cos(orbit.phi);
     camera.position.set(
       Math.sin(orbit.theta) * sp * orbit.dist,
@@ -590,6 +707,7 @@
     if (S) S.setTryOnActive(true);
     moveCanvas(true); var token = ++loadToken;
     if (renderer && humanLoaded && scene) {
+      renderer.toneMappingExposure = 1.08;
       if (loadingEl) loadingEl.hidden = true;
       canvas.style.opacity = "1";
       state.morphDirty = true;
@@ -604,6 +722,7 @@
     var shared = await S.ensure(); if (token !== loadToken) return;
     if (!shared || !colorApi()) { console.warn("[RoeiaTryOn] renderer or color pipeline unavailable."); showFail(); return; }
     renderer = shared.renderer;
+    renderer.toneMappingExposure = 1.08; // v17: natural skin under studio light
     THREE = shared.THREE; GLTFLoader = shared.GLTFLoader; RoomEnvironment = shared.RoomEnvironment;
     if (!scene) createScene(); try {
       var loader = new GLTFLoader();
@@ -629,6 +748,7 @@
 
   function setMeasurements(m, snap) {
     if (!m) return;
+    lastMeasAt = performance.now();
     state.target = {
       heightCm: m.heightCm != null ? m.heightCm : state.target.heightCm,
       weightKg: m.weightKg != null ? m.weightKg : state.target.weightKg,
@@ -649,6 +769,8 @@
     loadToken++; // invalidate any in-flight load
     visible = false;
     cancelAnimationFrame(rafId);
+    if (renderer) renderer.toneMappingExposure = 1.05; // restore product viewer
+    if (humanMesh) humanMesh.scale.set(1, 1, 1);
     wrap.hidden = true;
     moveCanvas(false);
     var S = sharedApi();

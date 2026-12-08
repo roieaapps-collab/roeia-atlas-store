@@ -66,17 +66,20 @@
     var g = bmi / BASE.bmi0;
     var hr = h / BASE.heightCm;
 
+    // v17 polish: softer, capped girth response so high-BMI bodies keep a
+    // human silhouette (shoulders/neck/head stay natural, no blob torso).
+    function softPow(g, e, lo, hi) { return clamp(Math.pow(g, e), lo, hi); }
     var p = {
       heightCm: h, weightKg: w, bmi: bmi,
       sLeg: Math.pow(hr, 1.05),
       sTorso: Math.pow(hr, 0.95),
       sHead: Math.pow(hr, 0.35),
-      fChest: chestIn != null ? clamp(chestIn / BASE.chestCm, 0.78, 1.40) : Math.pow(g, 0.42),
-      fWaist: waistIn != null ? clamp(waistIn / BASE.waistCm, 0.75, 1.50) : Math.pow(g, 0.62),
-      fHip: Math.pow(g, 0.50),
-      fThigh: Math.pow(g, 0.42),
-      fArm: Math.pow(g, 0.38),
-      fCalf: Math.pow(g, 0.30)
+      fChest: chestIn != null ? clamp(chestIn / BASE.chestCm, 0.80, 1.32) : softPow(g, 0.32, 0.82, 1.28),
+      fWaist: waistIn != null ? clamp(waistIn / BASE.waistCm, 0.78, 1.42) : softPow(g, 0.45, 0.80, 1.38),
+      fHip: softPow(g, 0.38, 0.84, 1.30),
+      fThigh: softPow(g, 0.34, 0.84, 1.28),
+      fArm: softPow(g, 0.30, 0.86, 1.24),
+      fCalf: softPow(g, 0.24, 0.88, 1.20)
     };
     p.chestEst = chestIn != null ? chestIn : Math.round(BASE.chestCm * p.fChest * Math.pow(hr, 0.25));
     p.waistEst = waistIn != null ? waistIn : Math.round(BASE.waistCm * p.fWaist * Math.pow(hr, 0.20));
@@ -86,7 +89,7 @@
     var a = BASE.a;
     p.anchors = {
       shoulderY: yOf(a.shoulderY, p),
-      shoulderHalfW: a.shoulderHalfW * (0.85 + 0.15 * p.fChest),
+      shoulderHalfW: a.shoulderHalfW * clamp(0.92 + 0.08 * p.fChest, 0.94, 1.06),
       chestY: yOf(a.chestY, p),
       chestHalfW: a.chestHalfW * p.fChest,
       chestDepth: a.chestDepth * (1 + (p.fChest - 1) * 0.85),
@@ -98,8 +101,9 @@
       neckY: yOf(a.neckY, p),
       headTopY: yOf(a.headTopY, p),
       headCenterY: yOf(a.headCenterY, p),
-      headW: a.headW * (1 + 0.18 * (p.fChest - 1)) * Math.pow(hr, 0.12),
-      headD: a.headD * (1 + 0.15 * (p.fChest - 1)) * Math.pow(hr, 0.12),
+      // Head size follows height only — never weight (v17: no widened head).
+      headW: a.headW * Math.pow(hr, 0.12),
+      headD: a.headD * Math.pow(hr, 0.12),
       headZc: a.headZc,
       handX: a.handX * (0.85 + 0.15 * p.fChest),
       handY: yOf(a.handY, p),
@@ -119,11 +123,11 @@
     var t = y / H;
     var y1 = yOf(y, p);
 
-    // Torso girth by height bands.
+    // Torso girth by height bands (v17: wider, gentler bands — no bulge spikes).
     var fxTorso = 1
-      + (p.fChest - 1) * bump(t, 0.730, 0.060)
-      + (p.fWaist - 1) * bump(t, 0.605, 0.050)
-      + (p.fHip - 1) * bump(t, 0.520, 0.045);
+      + (p.fChest - 1) * bump(t, 0.730, 0.078)
+      + (p.fWaist - 1) * bump(t, 0.605, 0.068)
+      + (p.fHip - 1) * bump(t, 0.520, 0.058);
     var fzTorso = 1 + (fxTorso - 1) * 0.85;
     var x1 = x * fxTorso;
     var z1 = a.chestZc + (z - a.chestZc) * fzTorso;
@@ -146,7 +150,7 @@
     var armW = smoothstep(axBase - 0.075, axBase - 0.010, Math.abs(x)) * armBand;
     if (armW > 0) {
       var sgn = Math.sign(x || 1);
-      var ax = sgn * axBase * (0.85 + 0.15 * p.fChest);
+      var ax = sgn * axBase * clamp(0.92 + 0.08 * p.fChest, 0.94, 1.06);
       var az = -0.03;
       var ax1 = ax + (x - ax) * p.fArm;
       var az1 = az + (z - az) * p.fArm;
@@ -154,12 +158,12 @@
       z1 = mix(z1, az1, armW);
     }
 
-    // Head/neck: gentle girth only.
+    // Head/neck: no weight girth at all (v17) — the head keeps its shape;
+    // only the y mapping (height) applies, handled by yOf above.
     var headW = smoothstep(0.845, 0.880, t);
     if (headW > 0) {
-      var fHead = 1 + 0.18 * (p.fChest - 1);
-      x1 = mix(x1, x * fHead, headW);
-      z1 = mix(z1, a.headZc + (z - a.headZc) * fHead, headW);
+      x1 = mix(x1, x, headW);
+      z1 = mix(z1, z, headW);
     }
     return [x1, y1, z1];
   }
@@ -252,18 +256,21 @@
   // renderer recenters each garment geometry to its bbox center and
   // normalizes: jackets/bags by height, caps by width, shoes by length,
   // duffel by length).
-  function garmentTransforms(p) {
+  function garmentTransforms(p, opts) {
     var A = p.anchors;
     var out = {};
+    // v17: heavier bodies get a touch more garment clearance so the
+    // jacket reads as worn clothing (collar/zip/sleeves), not body mass.
+    var clearMul = 1 + 0.10 * clamp((p.bmi - 27) / 12, 0, 1);
 
     function jacketFor(facts) {
       // Width: shoulder-driven so the armhole sits on the deltoid, but
       // never narrower than the chest needs (heavy bodies widen the
       // torso); the sleeve bend then aligns the cuff with the arm axis.
-      var shoulderScaleX = (A.shoulderHalfW * 1.03) / facts.shoulderHalf;
-      var chestScaleX = (2 * A.chestHalfW * facts.easeX) / facts.torsoW;
+      var shoulderScaleX = (A.shoulderHalfW * 1.05) / facts.shoulderHalf;
+      var chestScaleX = (2 * A.chestHalfW * facts.easeX * clearMul) / facts.torsoW;
       var scaleX = Math.max(shoulderScaleX, chestScaleX);
-      var scaleZ = (A.chestDepth * facts.easeZ) / facts.torsoD;
+      var scaleZ = (A.chestDepth * facts.easeZ * clearMul) / facts.torsoD;
       var posY, scaleY;
       if (facts.hoodBaseT) {
         // Hood worn up: Y maps the model's shoulder→hood-top span onto
@@ -287,16 +294,19 @@
 
     Object.keys(CAP_FACTS).forEach(function (k) {
       var f = CAP_FACTS[k];
-      var capS = A.headW * f.wMul;
+      // v17: with a hooded jacket worn, the cap sits OVER the hood —
+      // larger, higher, a touch forward — never clipped inside it.
+      var hooded = !!(opts && opts.hooded);
+      var capS = A.headW * f.wMul * (hooded ? 1.22 : 1);
       out[k] = {
-        position: [0, A.headTopY - capS * f.yOff, A.headZc + 0.006],
+        position: [0, A.headTopY - capS * (hooded ? f.yOff * 0.35 : f.yOff) + (hooded ? 0.035 : 0), A.headZc + 0.006 + (hooded ? 0.018 : 0)],
         scale: [capS, capS * f.yMul, capS * f.zMul],
         rotationY: 0,
         rotationX: f.tilt
       };
     });
 
-    var shoeS = A.footLen * 1.10; // model normalized: length = 1 (toe room past the foot mesh)
+    var shoeS = A.footLen * 1.06; // model normalized: length = 1 (toe room past the foot mesh)
     var shoeCenterZ = (A.footToeZ + A.footHeelZ) / 2 + 0.004;
     Object.keys(SHOE_FACTS).forEach(function (k) {
       var f = SHOE_FACTS[k];
@@ -304,15 +314,17 @@
       // hRatio, width wRatio), so the scale is uniform shoeS with small
       // ease multipliers — world height = hRatio * scaleY.
       var sy = shoeS * 1.02;
-      var sx = shoeS * 1.10;
-      var cy = (f.hRatio * sy / 2) * 0.98; // sole rests ~2% sunk into the ground plane
+      var sx = shoeS * 1.08;
+      var cy = (f.hRatio * sy / 2); // sole rests flat on the floor plane (v17: no sink)
       out[k + "-r"] = { position: [A.footX, cy, shoeCenterZ], scale: [sx, sy, shoeS], rotationY: 0 };
       out[k + "-l"] = { position: [-A.footX, cy, shoeCenterZ], scale: [-sx, sy, shoeS], rotationY: 0 };
     });
 
+    // Backpack hugs the back so its straps read over the shoulders from
+    // the front (v17: closer + slightly wider than v16).
     out["bag-backpack"] = {
-      position: [0, A.chestY - 0.045, A.chestZc - A.chestDepth / 2 - 0.11 * p.sTorso],
-      scale: [(2 * A.chestHalfW * 0.94) / 0.72, 0.46 * p.sTorso, 0.46 * p.sTorso * 0.92],
+      position: [0, A.chestY - 0.030, A.chestZc - A.chestDepth / 2 - 0.095 * p.sTorso],
+      scale: [(2 * A.chestHalfW * 0.99) / 0.72, 0.47 * p.sTorso, 0.47 * p.sTorso * 0.88],
       rotationY: Math.PI
     };
     out["bag-handbag"] = {
@@ -377,6 +389,44 @@
     });
     return { lines: lines, skipped: skipped };
   }
+  // Pure outfit helpers (v17): total price + per-piece color change.
+  function outfitTotal(outfit, byId) {
+    var total = 0, count = 0;
+    outfitPieces(outfit).forEach(function (piece) {
+      var p = byId(piece.id);
+      if (p && typeof p.price === "number") { total += p.price; count++; }
+    });
+    return { total: total, count: count };
+  }
+  function dressPieceColor(outfit, section, color) {
+    var out = cloneOutfit(outfit);
+    if (out[section]) out[section] = { id: out[section].id, color: color };
+    return out;
+  }
+
+  // Camera framing (v17): the FULL body always fits with headroom and
+  // footroom, at any height/weight and any aspect. Pure math, tested.
+  function frameCamera(p, aspect, fovDeg) {
+    var A = p.anchors;
+    var top = A.headTopY * 1.075;          // headroom ~7.5% of height
+    var bottom = -A.headTopY * 0.055;      // footroom below the soles
+    var span = top - bottom;
+    var targetY = (top + bottom) / 2;
+    var vfov = (fovDeg || 36) * Math.PI / 180;
+    var distV = (span / 2) / Math.tan(vfov / 2);
+    // Horizontal: arms + bag clearance must fit too (wide bodies, narrow
+    // portrait viewports). Half-width budget from morphed anchors.
+    var halfW = Math.max(A.handX + 0.16, A.chestHalfW + 0.22, A.hipHalfW + 0.20, 0.52);
+    var hfov = 2 * Math.atan(Math.tan(vfov / 2) * Math.max(0.2, aspect || 1));
+    var distH = halfW / Math.tan(hfov / 2);
+    return {
+      dist: Math.max(distV, distH) * 1.01,
+      targetY: targetY,
+      spanTop: top, spanBottom: bottom,
+      fillRatio: (A.headTopY / span) // body share of frame height (~0.88)
+    };
+  }
+
   // Slot anchor (world meters) a piece flies in from / returns to: beside
   // the human, tops high, bottoms low — the FITTING ROOM layout.
   function slotAnchor(section, p) {
@@ -399,7 +449,9 @@
     armAxisXAt: armAxisXAt, yOf: yOf,
     SECTIONS: SECTIONS, emptyOutfit: emptyOutfit, cloneOutfit: cloneOutfit,
     dressPiece: dressPiece, outfitPieces: outfitPieces,
-    outfitCartPayload: outfitCartPayload, slotAnchor: slotAnchor
+    outfitCartPayload: outfitCartPayload, slotAnchor: slotAnchor,
+    outfitTotal: outfitTotal, dressPieceColor: dressPieceColor,
+    frameCamera: frameCamera
   };
   global.RoeiaTryOnLogic = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
