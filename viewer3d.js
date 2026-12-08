@@ -157,7 +157,7 @@
   // hue (hue mode only, currently unused): extra degrees added to the
   // hue shift if a texture's visible distribution skews from its mean.
   var MODEL_CORRECTIONS = {
-    "jacket-puffer": { sat: 1.00, val: 1.10 },
+    "jacket-puffer": { sat: 1.06, val: 1.02 },
     "jacket-ski": { sat: 1.06, val: 1.08 },
     "jacket-coat": { sat: 1.03, val: 0.97 },
     "cap-baseball": { sat: 1.05, val: 0.97 },
@@ -193,6 +193,59 @@
     "shoe-running": { h: 219.2, s: 0.631, v: 0.493, lum: 0.327 },
     "shoe-sneaker": { h: 359.3, s: 0.766, v: 0.522, lum: 0.467 }
   };
+  // Mean linear RGB of saturated texels per model (same 64x64 sampling).
+  // Hue mode builds a YIQ rotation matrix anchored on this color: the
+  // matrix maps the native dominant color EXACTLY onto the solved albedo
+  // and keeps neutral texels neutral (panels/soles keep their identity).
+  // Pure linear algebra in the shader — no step/abs/fract chains, which
+  // rendered wrong hues for jacket-ski on ANGLE/D3D (magenta for burnt
+  // orange) while SwiftShader/cloud rendered correctly.
+  var NATIVE_RGB = {
+    "bag-backpack": [0.066, 0.080, 0.096],
+    "bag-duffel": [0.133, 0.050, 0.026],
+    "bag-handbag": [0.027, 0.022, 0.013],
+    "cap-baseball": [0.015, 0.019, 0.024],
+    "cap-beanie": [0.026, 0.124, 0.057],
+    "cap-pom": [0.270, 0.074, 0.096],
+    "jacket-biker": [0.031, 0.038, 0.046],
+    "jacket-coat": [0.059, 0.070, 0.080],
+    "jacket-parka": [0.114, 0.120, 0.084],
+    "jacket-puffer": [0.675, 0.050, 0.065],
+    "jacket-ski": [0.449, 0.166, 0.085],
+    "jacket-windbreaker": [0.151, 0.263, 0.434],
+    "shoe-boot": [0.024, 0.024, 0.026],
+    "shoe-oxford": [0.068, 0.077, 0.092],
+    "shoe-running": [0.200, 0.300, 0.493],
+    "shoe-sneaker": [0.522, 0.138, 0.143]
+  };
+  // 3x3 (row-major) mapping nativeRGB -> albedoRGB via YIQ rotation:
+  // rotate chroma by the native->albedo angle, scale chroma by the
+  // ratio of chroma magnitudes, scale Y by the luminance ratio.
+  function buildHueMatrix(natRGB, albRGB, corr) {
+    var B = [[0.299, 0.587, 0.114], [0.596, -0.274, -0.322], [0.211, -0.523, 0.312]];
+    function mv(M, v) { return [M[0][0] * v[0] + M[0][1] * v[1] + M[0][2] * v[2], M[1][0] * v[0] + M[1][1] * v[1] + M[1][2] * v[2], M[2][0] * v[0] + M[2][1] * v[1] + M[2][2] * v[2]]; }
+    function inv3(M) {
+      var a = M[0][0], b = M[0][1], c = M[0][2], d = M[1][0], e = M[1][1], f = M[1][2], g = M[2][0], h = M[2][1], i = M[2][2];
+      var det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+      return [[(e * i - f * h) / det, (c * h - b * i) / det, (b * f - c * e) / det],
+              [(f * g - d * i) / det, (a * i - c * g) / det, (c * d - a * f) / det],
+              [(d * h - e * g) / det, (b * g - a * h) / det, (a * e - b * d) / det]];
+    }
+    function mul(A, B2) {
+      var R = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+      for (var r = 0; r < 3; r++) for (var c2 = 0; c2 < 3; c2++) R[r][c2] = A[r][0] * B2[0][c2] + A[r][1] * B2[1][c2] + A[r][2] * B2[2][c2];
+      return R;
+    }
+    var yn = mv(B, natRGB), ya = mv(B, albRGB);
+    var kn = Math.hypot(yn[1], yn[2]), ka = Math.hypot(ya[1], ya[2]);
+    var dth = Math.atan2(ya[2], ya[1]) - Math.atan2(yn[2], yn[1]) + (corr.hue || 0) * Math.PI / 180;
+    var k = clampNum((kn > 1e-6 ? ka / kn : 0) * (corr.sat || 1), 0, 3.2);
+    var ky = clampNum((yn[0] > 1e-6 ? ya[0] / yn[0] : 1) * (corr.val || 1), 0.02, 3.2);
+    var cos = Math.cos(dth), sin = Math.sin(dth);
+    var T = [[ky, 0, 0], [0, k * cos, -k * sin], [0, k * sin, k * cos]];
+    var M = mul(inv3(B), mul(T, B));
+    return [M[0][0], M[0][1], M[0][2], M[1][0], M[1][1], M[1][2], M[2][0], M[2][1], M[2][2]];
+  }
   function srgbToLin(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
   function linToSrgb(c) { return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; }
   function rgbToHsv(r, g, b) {
@@ -257,15 +310,9 @@
     var tSrgb = hexToSrgbHSV(targetHex);
     if (tintMode === "hue") {
       out.mode = 1;
-      var natH = (typeof native.h === "number") ? native.h : (typeof fallbackHue === "number" ? fallbackHue : alb.h);
-      out.hueShift = (angDiff(alb.h, natH) + (corr.hue || 0)) / 360;
-      if (tSrgb.s < 0.12) { // near-neutral target (white/grey/black): kill hue, match value
-        out.satMul = 0.10;
-        out.valMul = clampNum((alb.v * corr.val) / Math.max(native.v, 0.05), 0.02, 3.2);
-      } else {
-        out.satMul = clampNum((alb.s * corr.sat) / Math.max(native.s, 0.25), 0.10, 2.8);
-        out.valMul = clampNum((alb.v * corr.val) / Math.max(native.v, 0.05), 0.02, 3.2);
-      }
+      var natRGB = NATIVE_RGB[modelKey] || hsvToRgb((typeof native.h === "number") ? native.h : (typeof fallbackHue === "number" ? fallbackHue : alb.h), native.s, native.v);
+      out.matrix = buildHueMatrix(natRGB, alb.rgb, corr);
+      out.target = alb.rgb;
     } else { // recolor: rebuild from luminance shade around the texture average
       out.mode = 2;
       out.target = [alb.rgb[0] * corr.val, alb.rgb[1] * corr.val, alb.rgb[2] * corr.val];
@@ -318,23 +365,19 @@
     var sh = mat.userData.shader, u = mat.userData.pendingUniforms;
     if (!sh || !u) return;
     sh.uniforms.uMode.value = u.mode;
-    sh.uniforms.uHueShift.value = u.hueShift;
-    sh.uniforms.uSatMul.value = u.satMul;
-    sh.uniforms.uValMul.value = u.valMul;
+    if (u.matrix) sh.uniforms.uMat.value.set(u.matrix[0], u.matrix[1], u.matrix[2], u.matrix[3], u.matrix[4], u.matrix[5], u.matrix[6], u.matrix[7], u.matrix[8]);
     sh.uniforms.uNatLum.value = u.natLum;
     sh.uniforms.uTarget.value.setRGB(u.target[0], u.target[1], u.target[2]);
   }
   function applyTintShader(mat) {
     mat.onBeforeCompile = function (shader) {
-      shader.uniforms.uHueShift = { value: 0 };
-      shader.uniforms.uSatMul = { value: 1 };
-      shader.uniforms.uValMul = { value: 1 };
+      shader.uniforms.uMat = { value: new THREE.Matrix3() };
       shader.uniforms.uTarget = { value: new THREE.Color(1, 1, 1) };
       shader.uniforms.uNatLum = { value: 0.05 };
       shader.uniforms.uMode = { value: 0 }; // 0 = native, 1 = hue, 2 = recolor
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform float uHueShift; uniform float uSatMul; uniform float uValMul; uniform vec3 uTarget; uniform float uNatLum; uniform float uMode;\nvec3 rgb2hsv(vec3 c){vec4 K=vec4(0.,-1./3.,2./3.,-1.);vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g));vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r));float d=q.x-min(q.w,q.y);float e=1e-10;return vec3(abs(q.z+(q.w-q.y)/(6.*d+e)),d/(q.x+e),q.x);}\nvec3 hsv2rgb(vec3 c){vec4 K=vec4(1.,2./3.,1./3.,3.);vec3 p=abs(fract(c.xxx+K.xyz)*6.-K.www);return c.z*mix(K.xxx,clamp(p-K.xxx,0.,1.),c.y);}")
-        .replace("#include <map_fragment>", "#include <map_fragment>\nif(uMode>0.5&&uMode<1.5){vec3 hsv=rgb2hsv(diffuseColor.rgb);hsv.x=fract(hsv.x+uHueShift);hsv.y=clamp(hsv.y*uSatMul,0.,1.);hsv.z=clamp(hsv.z*uValMul,0.,1.);diffuseColor.rgb=hsv2rgb(hsv);}else if(uMode>1.5){float lum=dot(diffuseColor.rgb,vec3(.299,.587,.114));float shade=clamp(pow(lum/max(uNatLum,.004),.7),.22,1.9);diffuseColor.rgb=mix(diffuseColor.rgb,uTarget*shade,.97);}");
+        .replace("#include <common>", "#include <common>\nuniform mat3 uMat; uniform vec3 uTarget; uniform float uNatLum; uniform float uMode;")
+        .replace("#include <map_fragment>", "#include <map_fragment>\nif(uMode>0.5&&uMode<1.5){diffuseColor.rgb=max(uMat*diffuseColor.rgb,vec3(0.));}else if(uMode>1.5){float lum=dot(diffuseColor.rgb,vec3(.299,.587,.114));float shade=clamp(pow(lum/max(uNatLum,.004),.7),.22,1.9);diffuseColor.rgb=mix(diffuseColor.rgb,uTarget*shade,.97);}");
       mat.userData.shader = shader;
       pushUniforms(mat); // apply the color chosen before compile (initial open)
     };
