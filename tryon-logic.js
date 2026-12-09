@@ -23,6 +23,27 @@
       neckY: 1.600, headTopY: 1.892, headCenterY: 1.720,
       headW: 0.205, headD: 0.251, headZc: 0.012,
       handX: 0.460, handY: 0.935, handZ: -0.024,
+      // v23 measured arm axis (thin-slice medians of arm-only verts,
+      // human.gltf): shoulder joint / elbow / wrist. The old
+      // shoulderHalfW->handX line sat ~6cm lateral of the real
+      // forearm (handX is the fingertip), leaving the medial
+      // forearm outside the sleeve tube from behind.
+      armShX: 0.215, armShY: 1.470, armShZ: -0.055,
+      armElX: 0.310, armElY: 1.170, armElZ: -0.055,
+      // v23: mid-forearm anchor for the morph blend axis.
+      armMidX: 0.322, armMidY: 1.100, armMidZ: -0.055,
+      armWrX: 0.400, armWrY: 0.970, armWrZ: -0.035,
+      // v23 round-7: TRUE arm cross-section centers (q05/q95
+      // midpoints of base arm verts per y-band), used ONLY as the
+      // sleeve-bend target axis. The morph blend axis above sits
+      // ~3-5cm medial of the real forearm center (it was measured
+      // from surface-vert medians, which track the medial wall);
+      // bending the tube onto it left the tube medial of the arm
+      // and the forearm bare from back/side views.
+      armCxShX: 0.250, armCxShY: 1.470, armCxShZ: -0.065,
+      armCxElX: 0.339, armCxElY: 1.175, armCxElZ: -0.067,
+      armCxMidX: 0.372, armCxMidY: 1.100, armCxMidZ: -0.059,
+      armCxWrX: 0.435, armCxWrY: 0.975, armCxWrZ: -0.029,
       footX: 0.173, footLen: 0.349, footToeZ: 0.197, footHeelZ: -0.152, ankleY: 0.110,
       // v19 measured leg/foot cross-sections (ground-relative meters,
       // from human.gltf vertex bands): ankle narrowest at y≈0.11,
@@ -137,6 +158,24 @@
     var calfR = morphVertex(0.221, a.calfY, a.calfZ, p);
     var calfB = morphVertex(a.calfX, a.calfY, -0.150, p);
     var calfF = morphVertex(a.calfX, a.calfY, 0.014, p);
+    // v23: arm-axis anchors are morphed measured sample points
+    // (same anti-drift pattern as the foot anchors above).
+    var armShP = morphVertex(a.armShX, a.armShY, a.armShZ, p);
+    var armElP = morphVertex(a.armElX, a.armElY, a.armElZ, p);
+    var armWrP = morphVertex(a.armWrX, a.armWrY, a.armWrZ, p);
+    var armMidP = morphVertex(a.armMidX, a.armMidY, a.armMidZ, p);
+    p.anchors.armShX = armShP[0]; p.anchors.armShY = armShP[1]; p.anchors.armShZ = armShP[2];
+    p.anchors.armElX = armElP[0]; p.anchors.armElY = armElP[1]; p.anchors.armElZ = armElP[2];
+    p.anchors.armMidX = armMidP[0]; p.anchors.armMidY = armMidP[1]; p.anchors.armMidZ = armMidP[2];
+    p.anchors.armWrX = armWrP[0]; p.anchors.armWrY = armWrP[1]; p.anchors.armWrZ = armWrP[2];
+    var armCxShP = morphVertex(a.armCxShX, a.armCxShY, a.armCxShZ, p);
+    var armCxElP = morphVertex(a.armCxElX, a.armCxElY, a.armCxElZ, p);
+    var armCxMidP = morphVertex(a.armCxMidX, a.armCxMidY, a.armCxMidZ, p);
+    var armCxWrP = morphVertex(a.armCxWrX, a.armCxWrY, a.armCxWrZ, p);
+    p.anchors.armCxShX = armCxShP[0]; p.anchors.armCxShY = armCxShP[1]; p.anchors.armCxShZ = armCxShP[2];
+    p.anchors.armCxElX = armCxElP[0]; p.anchors.armCxElY = armCxElP[1]; p.anchors.armCxElZ = armCxElP[2];
+    p.anchors.armCxMidX = armCxMidP[0]; p.anchors.armCxMidY = armCxMidP[1]; p.anchors.armCxMidZ = armCxMidP[2];
+    p.anchors.armCxWrX = armCxWrP[0]; p.anchors.armCxWrY = armCxWrP[1]; p.anchors.armCxWrZ = armCxWrP[2];
     p.anchors.ankleX = ankC[0]; p.anchors.ankleY = ankC[1]; p.anchors.ankleZ = ankC[2];
     p.anchors.ankleW = ankR[0] - ankL[0]; p.anchors.ankleD = ankF[2] - ankB[2];
     p.anchors.calfX = calfC[0]; p.anchors.calfY = calfC[1]; p.anchors.calfZ = calfC[2];
@@ -161,6 +200,24 @@
   }
 
   // Deform one base vertex (feet at y=0) into morphed space. Pure.
+  // Measured base arm axis (x,z) at height y: piecewise
+  // shoulder->elbow->wrist, flat outside the span.
+  function armAxisBaseAt(y) {
+    var a = BASE.a;
+    if (y >= a.armShY) return [a.armShX, a.armShZ];
+    if (y <= a.armWrY) return [a.armWrX, a.armWrZ];
+    if (y >= a.armElY) {
+      var k1 = (a.armShY - y) / (a.armShY - a.armElY);
+      return [mix(a.armShX, a.armElX, k1), mix(a.armShZ, a.armElZ, k1)];
+    }
+    if (y >= a.armMidY) {
+      var k2 = (a.armElY - y) / (a.armElY - a.armMidY);
+      return [mix(a.armElX, a.armMidX, k2), mix(a.armElZ, a.armMidZ, k2)];
+    }
+    var k3 = (a.armMidY - y) / (a.armMidY - a.armWrY);
+    return [mix(a.armMidX, a.armWrX, k3), mix(a.armMidZ, a.armWrZ, k3)];
+  }
+
   function morphVertex(x, y, z, p) {
     var H = BASE.H, a = BASE.a;
     var t = y / H;
@@ -201,15 +258,16 @@
       z1 = mix(z1, fz2, footWgt);
     }
 
-    // Arms: scale around the shoulder→hand axis. The arm region starts just
-    // inside the axis so torso-surface vertices are never captured.
+    // Arms: scale around the measured shoulder→elbow→wrist axis.
+    // The arm region starts just inside the axis so torso-surface
+    // vertices are never captured.
     var armBand = smoothstep(0.44, 0.55, t) * (1 - smoothstep(0.80, 0.86, t));
-    var axBase = a.shoulderHalfW + (a.shoulderY - y) * ((a.handX - a.shoulderHalfW) / (a.shoulderY - a.handY));
+    var axBase = armAxisBaseAt(y)[0];
     var armW = smoothstep(axBase - 0.075, axBase - 0.010, Math.abs(x)) * armBand;
     if (armW > 0) {
       var sgn = Math.sign(x || 1);
       var ax = sgn * axBase * clamp(0.92 + 0.08 * p.fChest, 0.94, 1.06);
-      var az = -0.03;
+      var az = armAxisBaseAt(y)[1];
       var ax1 = ax + (x - ax) * p.fArm;
       var az1 = az + (z - az) * p.fArm;
       x1 = mix(x1, ax1, armW);
@@ -251,17 +309,20 @@
   // body); hoodBaseT (hooded models) = t where the hood starts — the hood
   // is worn UP: Y scale maps shoulder→hood-top onto shoulder→head-top.
   var GARMENT_FACTS = {
-    "jacket-puffer":     { torsoW: 0.60, torsoD: 0.50, shoulderHalf: 0.300, cuffX: 0.409, cuffT: 0.049, shoulderTopT: 0.86, pivotT: 0.88, sleeveStretch: 1.16, easeX: 1.16, easeZ: 1.22, zOff: 0.004, hemDrop: 0.100 },
-    "jacket-biker":      { torsoW: 0.46, torsoD: 0.40, shoulderHalf: 0.240, cuffX: 0.407, cuffT: 0.057, shoulderTopT: 0.86, pivotT: 0.88, sleeveStretch: 1.14, easeX: 1.28, easeZ: 1.30, zOff: 0.010, hemDrop: 0.080, tuckMul: 0.4 },
-    "jacket-ski":        { torsoW: 0.467, torsoD: 0.274, shoulderHalf: 0.215, cuffX: 0.310, cuffT: 0.073, shoulderTopT: 0.68, pivotT: 0.74, sleeveStretch: 0.85, easeX: 1.18, easeZ: 1.26, zOff: 0.004, hoodBaseT: 0.68 },
-    "jacket-parka":      { torsoW: 0.474, torsoD: 0.328, shoulderHalf: 0.218, cuffX: 0.289, cuffT: 0.126, shoulderTopT: 0.70, pivotT: 0.76, sleeveStretch: 0.84, easeX: 1.19, easeZ: 1.32, zOff: 0.010, hoodBaseT: 0.70 },
+    // v23 sleeveZC: measured sleeve-tube bbox-center z per u station
+    // (model sleeves curve forward toward the cuff, -0.03 -> +0.05);
+    // tubeR: tube radius for the bend-weight dist3 gate.
+    "jacket-puffer":     { torsoW: 0.60, torsoD: 0.50, shoulderHalf: 0.300, cuffX: 0.409, cuffT: 0.049, shoulderTopT: 0.86, pivotT: 0.88, sleeveStretch: 1.16, easeX: 1.16, easeZ: 1.22, zOff: 0.004, hemDrop: 0.100, tubeR: 0.090, tubeRx: 0.09, sleeveZC: [[0, -0.042], [0.3, -0.045], [0.6, -0.022], [0.8, -0.001], [1, 0.010]] },
+    "jacket-biker":      { torsoW: 0.46, torsoD: 0.40, shoulderHalf: 0.240, cuffX: 0.407, cuffT: 0.057, shoulderTopT: 0.86, pivotT: 0.88, sleeveStretch: 1.14, easeX: 1.28, easeZ: 1.30, zOff: 0.010, hemDrop: 0.080, tuckMul: 0.4, tubeR: 0.075, tubeRx: 0.08, sleeveZC: [[0, -0.036], [0.3, -0.047], [0.6, -0.020], [0.8, 0.018], [1, 0.068]] },
+    "jacket-ski":        { torsoW: 0.467, torsoD: 0.274, shoulderHalf: 0.215, cuffX: 0.310, cuffT: 0.073, shoulderTopT: 0.68, pivotT: 0.74, sleeveStretch: 0.85, easeX: 1.18, easeZ: 1.26, zOff: 0.004, hoodBaseT: 0.68, tubeR: 0.065, tubeRx: 0.066, sleeveZC: [[0, -0.035], [0.3, -0.035], [0.6, -0.036], [0.8, -0.024], [1, 0.008]] },
+    "jacket-parka":      { torsoW: 0.474, torsoD: 0.328, shoulderHalf: 0.218, cuffX: 0.289, cuffT: 0.126, shoulderTopT: 0.70, pivotT: 0.76, sleeveStretch: 0.84, easeX: 1.19, easeZ: 1.32, zOff: 0.010, hoodBaseT: 0.70, tubeR: 0.070, tubeRx: 0.087, sleeveZC: [[0, -0.040], [0.3, -0.040], [0.6, -0.039], [0.8, -0.019], [1, -0.001]] },
     // v22: cuff point re-measured to the model's actual sleeve-end
     // ring center (0.192/0.413) — the v21 point (0.233/0.380) sat
     // 4cm outside the model centerline and past the tube end
     // (tube ends at proj 0.95), so the solved cuff never reached
     // the visible sleeve end.
-    "jacket-coat":       { torsoW: 0.430, torsoD: 0.256, shoulderHalf: 0.192, cuffX: 0.192, cuffT: 0.413, shoulderTopT: 0.92, pivotT: 0.90, sleeveStretch: 1.05, easeX: 1.21, easeZ: 1.28, zOff: 0.006, hemDrop: 0.340 },
-    "jacket-windbreaker":{ torsoW: 0.607, torsoD: 0.394, shoulderHalf: 0.291, cuffX: 0.361, cuffT: 0.124, shoulderTopT: 0.86, pivotT: 0.88, sleeveStretch: 1.14, easeX: 1.15, easeZ: 1.21, zOff: 0.004, hemDrop: 0.060 }
+    "jacket-coat":       { torsoW: 0.430, torsoD: 0.256, shoulderHalf: 0.192, cuffX: 0.192, cuffT: 0.413, shoulderTopT: 0.92, pivotT: 0.90, sleeveStretch: 1.05, easeX: 1.21, easeZ: 1.28, zOff: 0.006, hemDrop: 0.340, tubeR: 0.065, tubeRx: 0.052, sleeveZC: [[0, -0.014], [0.3, -0.009], [0.6, 0.010], [0.8, 0.037], [1, 0.049]] },
+    "jacket-windbreaker":{ torsoW: 0.607, torsoD: 0.394, shoulderHalf: 0.291, cuffX: 0.361, cuffT: 0.124, shoulderTopT: 0.86, pivotT: 0.88, sleeveStretch: 1.14, easeX: 1.15, easeZ: 1.21, zOff: 0.004, hemDrop: 0.060, tubeR: 0.075, tubeRx: 0.09, sleeveZC: [[0, -0.038], [0.3, -0.041], [0.6, -0.030], [0.8, 0.006], [1, 0.046]] }
   };
 
   // Cap facts (x-normalized: model width = 1). yMul scales height, yOff is
@@ -551,29 +612,39 @@
   // along its whole length (radius ~ arm + 1.6cm at the wrist) with
   // an extra elbow pinch so the forearm hugs instead of finning.
   function sleeveTaper(u, fArm) {
-    // v21: tighter tube — the v20 front view still showed the inner
-    // forearm panel ballooning below the elbow. End radius ~ arm +
-    // 1.0cm, stronger elbow pinch.
-    var end = clamp((0.040 * (fArm || 1) + 0.010) / 0.088, 0.52, 0.88);
-    var t = mix(1, end, smoothstep(0.14, 0.78, u));
-    var e = Math.exp(-Math.pow((u - 0.55) / 0.16, 2));
-    return t * (1 - 0.16 * e);
+    // v23: end radius must exceed the ARM radius plus ~1.2cm of
+    // coverage margin at every weight — v21's tighter taper
+    // (end 0.57-0.64) shrank the tube to arm radius, so the
+    // medial forearm poked out of the tube from back/side views
+    // (device round 7). Arm radius grows with fArm; so does end.
+    var end = clamp(0.58 * (fArm || 1) + 0.16, 0.64, 0.90);
+    var t = mix(1, end, smoothstep(0.14, 0.72, u));
+    // v23 round-7: no elbow pinch — the pinch let the elbow's
+    // back-lateral point poke through the tube wall (skin patch
+    // at the elbow in side/back views at both weights).
+    return t;
   }
   function cuffTaper(u) {
     return mix(1, 0.64, smoothstep(0.66, 1.0, u));
   }
 
-  // v20 sleeve bend weight (pure): how much a garment vertex follows
-  // the sleeve rotation. Base weight: near the sleeve axis segment,
-  // outside the armhole, below the hood line. Tube weight: the sleeve
-  // tube's INNER wall (normal pointing back toward the body axis,
-  // inwardN < 0) sits inside the armhole x-gate, so v19 left it
-  // unbent while the outer tube rotated up — the inner forearm panel
-  // sagged into a pouch below the elbow. Tube verts (close to the
-  // axis, forearm half, inward-facing) now bend with the tube; torso
-  // side verts face outward (inwardN > 0) and stay put.
-  // inwardN = original normal x * sign(x) in garment-normalized space.
-  function sleeveBendWeight(bxv, byv, bz, inwardN, facts) {
+  // Sleeve bend weight (pure): how much a garment vertex follows
+  // the sleeve rotation. v23 rewrite — gates are RELATIVE to the
+  // sleeve span (proj along pivot->cuff, true 3D distance to the
+  // segment, a t-window anchored at cuffT). v22's absolute t
+  // windows (tube t<0.55, tGate 0.80-0.90, armhole x-gate at
+  // px+0.01..px+0.07) assumed cuffT≈0.07 and cuffX well past the
+  // armhole: the coat (cuffT 0.413, cuffX == shoulderHalf) got
+  // w≈0 along its whole mid-sleeve — only the v22 cuff-band boost
+  // bent, so the cuff ring sat at wrist height while the forearm
+  // exited the unbent tube at the elbow (device FAIL, front view
+  // deceived twice). Now the whole tube carries full weight: the
+  // tube centerline rotates rigidly onto the arm axis.
+  // Hem guard: hem verts project past the cuff (proj>1.02 fade)
+  // and sit below cuffT-0.03 (t-window); torso front/back verts
+  // sit beyond the tube radius in dist3. inwardN = original
+  // normal x * sign(x) in garment-normalized space.
+  function sleeveBendWeight(bxv, byv, bz, inwardN, facts, nz) {
     var px = facts.shoulderHalf, py = facts.pivotT - 0.5;
     var t = byv + 0.5;
     var lx = Math.abs(bxv);
@@ -582,49 +653,197 @@
     var abLen2 = abx * abx + aby * aby;
     var projRaw = ((lx - ax) * abx + (byv - ay) * aby) / abLen2;
     var u = clamp(projRaw, 0, 1);
-    var dist = Math.hypot(lx - (ax + abx * u), byv - (ay + aby * u)) + Math.abs(bz) * 0.30;
-    // True 3D distance to the axis SEGMENT: sleeve tube verts sit
-    // within the tube radius (~0.075) of the segment; coat hem
-    // verts project past the cuff in 2D but are >=0.13 away in 3D
-    // (below the segment end). The 2D dist + |z|*0.3 approximation
-    // could not separate coat rim from coat hem.
-    var dist3 = Math.hypot(lx - (ax + abx * u), byv - (ay + aby * u), bz);
-    var tGate = 1 - smoothstep(0.80, 0.90, t);
-    var w = smoothstep(0.24, 0.12, dist) * tGate * smoothstep(px + 0.01, px + 0.07, lx);
-    // Tube weight is forearm-only (u>0.4, t<0.55): looser gates
-    // bent armpit verts (v20 first cut). The inward-normal gate is
-    // WIDE (0.10..-0.50) so the weight varies smoothly around the
-    // tube circumference — a sharp gate sheared triangles into
-    // black shards at the elbow. Blended over the base weight.
-    // v21: wider tube reach (dist 0.16, u from 0.15) — the v20
-    // front pouch survived because mid-forearm inner verts at
-    // dist 0.05..0.13 still bent less than the outer tube.
-    var wTube = smoothstep(0.16, 0.06, dist) * tGate * smoothstep(0.15, 0.45, u)
-      * (1 - smoothstep(0.50, 0.60, t)) * smoothstep(0.10, -0.50, inwardN || 0);
-    // v22 cuff-band boost: the cuff ring must carry FULL bend weight
-    // or the solved stretch/rotation never reaches it. The coat's
-    // cuff sits barely past the armhole gate (cuffX 0.233 vs gate
-    // 0.202..0.262), so its cuff verts carried w~0.4: the cuff tube
-    // stayed rotated inward of the arm axis, the forearm exited the
-    // tube side, and the sleeve read elbow-length on device while
-    // the idealized cuffWorldAt test passed. Verts in the last
-    // third of the sleeve near the axis line (distR gate keeps
-    // hem/torso verts out — they project past the cuff but sit far
-    // from the axis line) now bend fully. wCuff is returned so the
-    // renderer can floor the SMOOTHED weight at the boost: 20
-    // diffusion passes otherwise averaged the coat's 17 rim verts
-    // back down to w 0.29 (rim 18cm off the arm axis).
-    // Hem guard: coat hem verts also project past the cuff
-    // (proj 1.19-1.26, distR ~0.08) — the proj cap and the
-    // t-window (sleeve verts sit at/above cuffT-0.06; hem verts
-    // below) keep the boost off the hem, or the hem would swing
-    // with the sleeve bend.
-    var wCuff = smoothstep(0.70, 0.90, projRaw)
-      * (1 - smoothstep(1.14, 1.22, projRaw))
-      * smoothstep(0.115, 0.085, dist3)
-      * smoothstep(facts.cuffT - 0.14, facts.cuffT - 0.08, t)
-      * tGate;
-    return { w: Math.max(w + (1 - w) * wTube, wCuff), u: u, dist: dist, wCuff: wCuff };
+    // True 3D distance to the tube centerline: z measured from
+    // the measured tube-center z at this station, not from z=0
+    // (front/back walls sit at |z|≈0.1 on the coat and were
+    // underweighted until diffusion rescued them).
+    var dist3 = Math.hypot(lx - (ax + abx * u), byv - (ay + aby * u), bz - sleeveZCAt(facts, u));
+    var dist2 = Math.hypot(lx - (ax + abx * u), byv - (ay + aby * u));
+    var tubeR = facts.tubeR || 0.07;
+    var topGate = smoothstep(-0.35, -0.05, projRaw);
+    var hemGate = smoothstep(facts.cuffT - 0.09, facts.cuffT - 0.03, t);
+    // Past-cuff fade (spatial): cuff-strap verts sit at proj
+    // 1.0-1.04 and must bend; skirt verts below the cuff plane
+    // fade out by proj 1.12. Wide (4cm along axis) so the
+    // transition never tears.
+    var projGate = smoothstep(-0.12, 0.08, projRaw) * (1 - smoothstep(1.04, 1.12, projRaw));
+    // Front/back shell-sector gate (spatial): the torso front and
+    // back panels pass within tube radius of the sleeve axis near
+    // the cuff, but they sit ON the torso ellipse (e≈1) while the
+    // tube front/back walls sit outside it (e≈1.2). e is a pure
+    // function of position, so coincident verts of the two
+    // surfaces still share one weight — no tear. The gate applies
+    // only in the front/back sectors (|z| large); the medial tube
+    // wall (z≈0, e<1) is unaffected.
+    var thW = facts.torsoW / 2, thD = facts.torsoD / 2;
+    var ex2 = (lx / thW) * (lx / thW), ez2 = (bz / thD) * (bz / thD);
+    var eShell = ex2 * ex2 + ez2 * ez2; // superellipse: torso corners sit at e≈1
+    var fbSector = smoothstep(0.03, 0.06, Math.abs(bz - sleeveZCAt(facts, u)));
+    // v23 round-7 fix: the shell gate must not cut TRUE tube-wall
+    // verts. The coat's back wall sits at bz≈-0.03, inside the
+    // torso depth ellipse (eShell 0.64), and the old ramp already
+    // engaged at dist3=tubeR-0.01 — back-wall w capped at 0.70,
+    // so the back wall under-bent and the forearm poked out of
+    // the tube from back/side views. Wall verts live at
+    // dist3≈tubeR; torso panel verts pass OUTSIDE the tube
+    // (dist3>tubeR). Engage the gate only beyond tubeR+0.005.
+    var shellGate = 1 - fbSector * smoothstep(tubeR + 0.005, tubeR + 0.035, dist3)
+      * (1 - smoothstep(0.85, 1.15, eShell));
+    // SPATIAL weight field (v23 fin fix, final form): w depends
+    // ONLY on 3D position (dist3 to the tube centerline + proj
+    // along it), never on normals or surface identity. The torso
+    // and sleeve surfaces intersect; any surface-dependent gate
+    // (normal/ellipse tests tried earlier) assigns different
+    // weights to coincident verts of the two surfaces and tears
+    // the intersection strip into hip fins. A spatial field moves
+    // intersecting surfaces together — torso verts inside the
+    // tube volume bend with it (hidden), the side-seam strip
+    // follows partially and smoothly, like cloth pulled by the
+    // sleeve. The dist3 ramp spans 6.5cm so per-edge Δw stays
+    // small even across the coat's sliver triangles.
+    var wTube = smoothstep(tubeR + 0.045, tubeR - 0.005, dist3) * projGate * topGate * hemGate * shellGate;
+    // Shoulder/upper-arm blend: verts just outside the tube near
+    // the armhole follow partially so the shoulder cap stays
+    // attached to the bending sleeve (deltoid coverage). Also
+    // purely spatial.
+    var wOuter = smoothstep(tubeR + 0.075, tubeR + 0.02, dist3)
+      * smoothstep(px - 0.03, px + 0.04, lx)
+      * smoothstep(-0.12, 0.08, projRaw) * (1 - smoothstep(0.65, 0.85, projRaw))
+      * topGate * hemGate * shellGate;
+    // v23 round-7: cap verts bend at FULL weight through the
+    // elbow station — at 0.85 the elbow tube center lagged ~3cm
+    // medial of the arm axis and the elbow poked out laterally.
+    var w = Math.max(wTube, wOuter);
+    // wCuff floors the renderer's smoothed weight at the tube
+    // weight so diffusion cannot average the tube back down.
+    return { w: w, u: u, dist: dist2, wCuff: wTube };
+  }
+
+  // Measured sleeve-tube center z (normalized) at station u.
+  function sleeveZCAt(facts, u) {
+    var tab = facts.sleeveZC;
+    if (!tab || !tab.length) return 0;
+    if (u <= tab[0][0]) return tab[0][1];
+    for (var i = 1; i < tab.length; i++) {
+      if (u <= tab[i][0]) {
+        var a = tab[i - 1], b = tab[i];
+        return a[1] + (b[1] - a[1]) * ((u - a[0]) / Math.max(1e-6, b[0] - a[0]));
+      }
+    }
+    return tab[tab.length - 1][1];
+  }
+
+  // Arm axis z (world meters) at height y: shoulder plane
+  // (chestZc) to hand (handZ), same k as armAxisXAt.
+  function armAxisZAt(y, p) {
+    var A = p.anchors;
+    if (y >= A.armCxShY) return A.armCxShZ;
+    if (y >= A.armCxElY) return mix(A.armCxShZ, A.armCxElZ, (A.armCxShY - y) / Math.max(0.05, A.armCxShY - A.armCxElY));
+    if (y >= A.armCxMidY) return mix(A.armCxElZ, A.armCxMidZ, (A.armCxElY - y) / Math.max(0.03, A.armCxElY - A.armCxMidY));
+    var k = clamp((A.armCxMidY - y) / Math.max(0.05, A.armCxMidY - A.armCxWrY), 0, 1.15);
+    return mix(A.armCxMidZ, A.armCxWrZ, k);
+  }
+
+  // World position of the sleeve axis point at station u after the
+  // bend (generalizes cuffWorldAt, which is u=1).
+  function axisWorldAt(p, facts, jt, th, stretch, u) {
+    var px = facts.shoulderHalf, py = facts.pivotT - 0.5;
+    var dx = (facts.cuffX - px) * u, dy = ((facts.cuffT - 0.5) - py) * u;
+    var rx = px + (dx * Math.cos(th) - dy * Math.sin(th)) * stretch;
+    var ry = py + (dx * Math.sin(th) + dy * Math.cos(th)) * stretch;
+    return [rx * jt.scale[0], jt.position[1] + ry * jt.scale[1]];
+  }
+
+  // Bend one sleeve vertex (normalized garment space): radial
+  // taper toward the axis, z-centering onto the arm-axis z, then
+  // arc rotation by theta*w with stretch. zTargetN = normalized z
+  // the tube CENTER should sit at for this vert's station (null =
+  // no z-centering). Pure so tests assert the same math the
+  // renderer runs.
+  function bendSleevePoint(bxv, byv, bz, w, u, theta, stretch, facts, fArm, zTargetN, xShiftN, tapFloorN) {
+    var px = facts.shoulderHalf, py = facts.pivotT - 0.5;
+    var s = Math.sign(bxv || 1);
+    var ax = px, ay = py, bx = facts.cuffX, by = facts.cuffT - 0.5;
+    var abx = bx - ax, aby = by - ay;
+    var tapS = sleeveTaper(u, fArm);
+    var tap = Math.min(cuffTaper(u), tapS);
+    // v23 round-7: per-jacket taper floor — the bent tube's world
+    // x-radius must exceed the arm radius + margin at elbow and
+    // forearm stations (elbow point + forearm diagonal poked
+    // through on ski/coat). Applied after the cuff taper (which
+    // otherwise governs u>0.85), fading to zero at the cuff ring
+    // so the cuff still hugs the wrist.
+    if (tapFloorN) {
+      // Elbow bulge: the elbow point + forearm-top diagonal poke
+      // through faceted tube walls near u=0.72 even when station
+      // radii look sufficient; +12% radius there, nowhere else.
+      var bulge = 0.20 * Math.exp(-Math.pow((u - 0.72) / 0.16, 2));
+      tap = Math.max(tap, Math.min(1.22, tapFloorN * 0.85 * (1 - smoothstep(0.92, 1.0, u)) + bulge));
+    }
+    var tapEff = 1 + (tap - 1) * w;
+    var axp = s * (ax + abx * u), ayp = ay + aby * u;
+    var abLen = Math.hypot(abx, aby) || 1;
+    var dirx = s * abx / abLen, diry = aby / abLen;
+    var ox = bxv - axp, oy = byv - ayp;
+    var along = ox * dirx + oy * diry;
+    var tx = axp + along * dirx + (ox - along * dirx) * tapEff;
+    var ty = ayp + along * diry + (oy - along * diry) * tapEff;
+    var tz = bz * tapEff;
+    // v23 round-7 radial floor: some models pinch the sleeve
+    // cross-section at the back-lateral quadrant (parka wall
+    // radius 0.036 vs nominal 0.061 there), letting the forearm
+    // poke through despite correct center + lateral radius.
+    // Push outer wall verts out to the nominal tube radius.
+    if (tapFloorN && facts.tubeR && u > 0.3 && u < 0.97) {
+      var prx = (ox - along * dirx) * tapEff, pry = (oy - along * diry) * tapEff;
+      var prz = tz - sleeveZCAt(facts, u) * tapEff;
+      var rN = Math.hypot(prx, pry, prz);
+      var rT = facts.tubeR * tapEff * 1.02;
+      if (rN > 0.25 * rT && rN < rT) {
+        var kk = rT / rN;
+        tx = axp + along * dirx + prx * kk;
+        ty = ayp + along * diry + pry * kk;
+        tz = sleeveZCAt(facts, u) * tapEff + prz * kk;
+      }
+    }
+    // v23 z-centering: model sleeves curve forward toward the
+    // cuff (tube center z -0.02 -> +0.05); without this the tube
+    // sits ~4cm in front of the arm axis at the cuff in world z.
+    if (zTargetN != null) tz += (zTargetN - sleeveZCAt(facts, u) * tapEff) * w;
+    var dx = Math.abs(tx) - px, dy = ty - py;
+    var st = 1 + (stretch - 1) * w;
+    var ca = Math.cos(theta * w), sa = Math.sin(theta * w);
+    // v23 round-7: stretch scales ONLY the along-axis component.
+    // Scaling the whole (dx,dy) vector also scaled the radial
+    // offset: the ski jacket (stretch 0.77) lost 23% of its tube
+    // x-radius and the forearm poked out laterally. The radial
+    // component is already tapered above; leave it unscaled.
+    var dirx0 = abx / abLen, diry0 = aby / abLen;
+    var alongD = dx * dirx0 + dy * diry0;
+    var vx = alongD * st * dirx0 + (dx - alongD * dirx0);
+    var vy = alongD * st * diry0 + (dy - alongD * diry0);
+    var rx = px + (vx * ca - vy * sa);
+    // v23 x-coaxial shift: rigid rotation lands the CUFF on the
+    // arm axis, but the pivot sits off-axis (chest-driven scaleX
+    // puts armholes lateral of the deltoids), so mid-sleeve
+    // stations drifted 2-10cm off the arm axis. Shift the tube
+    // onto the axis, ramped in along u so the armhole stays
+    // attached at the shoulder.
+    if (xShiftN) rx += xShiftN * w * smoothstep(0.0, 0.35, u);
+    return [s * rx, py + (vx * sa + vy * ca), tz];
+  }
+
+  // v23 hem tame (normalized garment space): long coats flare
+  // into horizontal fins at hip height (A-line hem stretched by
+  // the shoulder-driven scaleX). Pull hem verts below cuff level
+  // gently toward the torso half-width.
+  function hemTame(x, y, z, facts) {
+    if (!facts.hemDrop || facts.hemDrop < 0.15) return [x, y, z];
+    var t = y + 0.5;
+    var amt = smoothstep(facts.cuffT - 0.02, facts.cuffT - 0.22, t)
+      * smoothstep(facts.torsoW / 2, facts.torsoW / 2 + 0.05, Math.abs(x));
+    if (amt <= 0) return [x, y, z];
+    return [x * (1 - 0.10 * amt), y, z * (1 - 0.04 * amt)];
   }
 
   // v20 yoke factor (pure): 1 on the shoulder/chest yoke band
@@ -662,10 +881,14 @@
     if (bump <= 0) return [x, y, z];
     var side = smoothstep(0.02, 0.07, Math.abs(x));
     var front = smoothstep(-0.04, 0.03, z);
+    // v23: push the slope's BACK edge backward too — from behind,
+    // black t-shirt triangles showed at both deltoids where the
+    // slope ended short of the deltoid back surface.
+    var back = smoothstep(0.04, -0.03, z);
     // z push reaches the zipper strip too (chest-center poke);
     // y lift stays off-center so the collar does not distort.
     var zSide = 0.35 + 0.65 * side;
-    return [x, y + liftN * bump * side, z + zPushN * bump * zSide * front];
+    return [x, y + liftN * bump * side, z + zPushN * bump * zSide * front - zPushN * 0.8 * bump * side * back];
   }
 
   // v20 chest tuck (morphed human space): pull the human chest
@@ -702,21 +925,24 @@
   // v21 leg tuck (morphed human space): while shoes are worn, the
   // trouser leg bottom pulls toward the leg axis so it enters the
   // boot shaft cleanly instead of poking over the shaft rim.
-  // v22 ellipsoid tuck: the flat 20% shrink left the trouser back
-  // surface 14mm OUTSIDE the shaft back plane at ankle height
-  // (ellipsoid radius 1.77 measured) — the trouser wrapped over
-  // the shaft and black shaft fragments poked through at the back
-  // ankle. Now any leg-surface vert inside the shaft band is
-  // pulled to ellipsoid radius 0.90 of the shaft (tHW/tHD from
-  // the same leg profile the shaft is built from), full below
-  // the shaft top + 15mm, releasing by +110mm so the trouser
-  // drapes naturally above the rim. Forefoot verts are excluded
-  // (the shoe envelops the foot; toes must not distort).
+  // v22 ellipsoid tuck pulled leg verts to ellipsoid radius 0.90
+  // of the shaft — device still failed at the BACK: hems descended
+  // over the shaft with jagged points and black shaft fragments
+  // zigzagged across the trouser bottoms. Two causes: 0.90 left
+  // the trouser surface crossing the shaft surface right AT the
+  // jagged rim edge (intersection zigzag), and the back sector
+  // (where the shaft back plane sits furthest from the leg axis
+  // after morph) needed more margin than the front.
+  // v23: decisive sector targets — back 0.76, front 0.86 of the
+  // shaft ellipsoid — held FULL until rim+35mm, releasing by
+  // rim+160mm, so the trouser/shaft crossing happens on the
+  // smooth shaft cylinder well above the rim edge, never at it.
+  // Forefoot verts are excluded (the shoe envelops the foot).
   function legTuck(x, y, z, p, amt, topY) {
-    if (!amt || Math.abs(x) < 0.04) return [x, y, z];
+    if (!amt || Math.abs(x) < 0.015) return [x, y, z];
     var A = p.anchors;
     var top = (topY != null ? topY : 0.52 * (A.footLen + 0.026));
-    var band = smoothstep(-0.01, 0.02, y) * (1 - smoothstep(top + 0.015, top + 0.11, y));
+    var band = smoothstep(-0.01, 0.02, y) * (1 - smoothstep(top + 0.035, top + 0.16, y));
     if (band <= 0) return [x, y, z];
     var side = x < 0 ? -1 : 1;
     var cx = side * A.ankleX, cz = A.ankleZ;
@@ -726,7 +952,8 @@
     var tHW = Math.min(mix(A.ankleW / 2, A.calfW / 2, smoothstep(A.ankleY, A.calfY, y)) + 0.004, A.calfW / 2 + 0.006);
     var tHD = mix(A.ankleD / 2, A.calfD / 2, smoothstep(A.ankleY, A.calfY, y)) + 0.010;
     var er = Math.hypot(dx / tHW, dz / tHD);
-    var target = 0.90;
+    var back = smoothstep(0.02, -0.03, dz);
+    var target = mix(0.86, 0.76, back);
     var k = er <= target ? 1 - 0.06 * amt * band : mix(1, target / er, amt * band);
     return [cx + dx * k, y, cz + dz * k];
   }
@@ -750,8 +977,11 @@
   // Arm axis x (one side) at world height y, from morphed anchors.
   function armAxisXAt(y, p) {
     var A = p.anchors;
-    var k = (A.shoulderY - y) / Math.max(0.05, A.shoulderY - A.handY);
-    return A.shoulderHalfW + clamp(k, 0, 1.15) * (A.handX - A.shoulderHalfW);
+    if (y >= A.armCxShY) return A.armCxShX;
+    if (y >= A.armCxElY) return mix(A.armCxShX, A.armCxElX, (A.armCxShY - y) / Math.max(0.05, A.armCxShY - A.armCxElY));
+    if (y >= A.armCxMidY) return mix(A.armCxElX, A.armCxMidX, (A.armCxElY - y) / Math.max(0.03, A.armCxElY - A.armCxMidY));
+    var k = clamp((A.armCxMidY - y) / Math.max(0.05, A.armCxMidY - A.armCxWrY), 0, 1.15);
+    return mix(A.armCxMidX, A.armCxWrX, k);
   }
 
   // Sleeve bend angle (radians, outward, applied in model space) so the
@@ -1016,6 +1246,8 @@
     hoodWeight: hoodWeight, hoodDownPoint: hoodDownPoint, cuffTaper: cuffTaper, sleeveTaper: sleeveTaper,
     sleeveBendWeight: sleeveBendWeight, shoulderLift: shoulderLift, chestTuck: chestTuck, legTuck: legTuck, shoulderShape: shoulderShape, yokeFactor: yokeFactor, rotateNormalZ: rotateNormalZ,
     sleeveStretchFor: sleeveStretchFor, cuffWorldAt: cuffWorldAt,
+    sleeveZCAt: sleeveZCAt, armAxisZAt: armAxisZAt, axisWorldAt: axisWorldAt,
+    bendSleevePoint: bendSleevePoint, hemTame: hemTame,
     SECTIONS: SECTIONS, emptyOutfit: emptyOutfit, cloneOutfit: cloneOutfit,
     dressPiece: dressPiece, outfitPieces: outfitPieces,
     outfitCartPayload: outfitCartPayload, slotAnchor: slotAnchor,

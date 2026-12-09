@@ -411,11 +411,35 @@
         }
         // Weld links: UV-seam duplicate verts share a position but
         // no edges; without weld links they smooth to different
-        // weights and the seam opens into pale fins (parka sleeves).
-        var weldMap = {};
+        // weights and the seam opens into pale fins (parka sleeves)
+        // or zigzag tears (coat pockets, v23). Tolerance-based
+        // union-find weld: rounded-key grouping missed duplicates
+        // straddling a rounding boundary.
+        var weldParent = new Int32Array(pos.count);
+        for (var wp = 0; wp < pos.count; wp++) weldParent[wp] = wp;
+        function weldFind(a) { while (weldParent[a] !== a) { weldParent[a] = weldParent[weldParent[a]]; a = weldParent[a]; } return a; }
+        var cellMap = {};
         for (var wj = 0; wj < pos.count; wj++) {
-          var wk = Math.round(base[wj * 3] * 10000) + "," + Math.round(base[wj * 3 + 1] * 10000) + "," + Math.round(base[wj * 3 + 2] * 10000);
-          (weldMap[wk] = weldMap[wk] || []).push(wj);
+          var cx = Math.floor(base[wj * 3] * 2000), cy = Math.floor(base[wj * 3 + 1] * 2000), cz = Math.floor(base[wj * 3 + 2] * 2000);
+          for (var ox = -1; ox <= 1; ox++) for (var oy = -1; oy <= 1; oy++) for (var oz = -1; oz <= 1; oz++) {
+            var cell = cellMap[(cx + ox) + "," + (cy + oy) + "," + (cz + oz)];
+            if (!cell) continue;
+            for (var ci = 0; ci < cell.length; ci++) {
+              var oj = cell[ci];
+              var ddx = base[wj * 3] - base[oj * 3], ddy = base[wj * 3 + 1] - base[oj * 3 + 1], ddz = base[wj * 3 + 2] - base[oj * 3 + 2];
+              if (ddx * ddx + ddy * ddy + ddz * ddz < 0.0009 * 0.0009) {
+                var ra = weldFind(wj), rb = weldFind(oj);
+                if (ra !== rb) weldParent[ra] = rb;
+              }
+            }
+          }
+          var ownKey = cx + "," + cy + "," + cz;
+          (cellMap[ownKey] = cellMap[ownKey] || []).push(wj);
+        }
+        var weldMap = {};
+        for (var wg = 0; wg < pos.count; wg++) {
+          var root = weldFind(wg);
+          (weldMap[root] = weldMap[root] || []).push(wg);
         }
         Object.keys(weldMap).forEach(function (wk2) {
           var list = weldMap[wk2];
@@ -425,13 +449,15 @@
         });
         wSmooth = new Float32Array(pos.count);
         var wCuffArr = new Float32Array(pos.count);
+        var wRawArr = new Float32Array(pos.count);
         for (var wi = 0; wi < pos.count; wi++) {
           var inN = origN ? origN[wi * 3] * Math.sign(base[wi * 3] || 1) : 0;
-          var bw0 = L.sleeveBendWeight(base[wi * 3], base[wi * 3 + 1], base[wi * 3 + 2], inN, bfacts);
+          var bw0 = L.sleeveBendWeight(base[wi * 3], base[wi * 3 + 1], base[wi * 3 + 2], inN, bfacts, origN ? origN[wi * 3 + 2] : 0);
           wSmooth[wi] = bw0.w;
+          wRawArr[wi] = bw0.w;
           wCuffArr[wi] = bw0.wCuff || 0;
         }
-        for (var it = 0; it < 20; it++) {
+        for (var it = 0; it < 10; it++) {
           var w2 = Float32Array.from(wSmooth);
           for (var si = 0; si < pos.count; si++) {
             var nb = adj[si]; if (!nb.length) continue;
@@ -455,6 +481,73 @@
         for (var fi = 0; fi < pos.count; fi++) {
           if (wCuffArr[fi] > wSmooth[fi]) wSmooth[fi] = wCuffArr[fi];
         }
+        // v23 gradient limiter: where torso and sleeve surfaces
+        // intersect, raw gates transition within 1-2 vert rings;
+        // diffusion alone left per-edge Δw≈0.5, stretching the
+        // coat's sliver triangles into hip fins. Iteratively pull
+        // edge endpoints together until no edge carries Δw>0.12,
+        // spreading the transition over many rings. The cuff
+        // floor is re-applied inside so the tube end stays full.
+        for (var gi = 0; gi < 90; gi++) {
+          var moved = false;
+          for (var ga = 0; ga < pos.count; ga++) {
+            var nb2 = adj[ga]; if (!nb2.length) continue;
+            for (var gn = 0; gn < nb2.length; gn++) {
+              var gb = nb2[gn]; if (gb <= ga) continue;
+              var dw = wSmooth[ga] - wSmooth[gb];
+              if (dw > 0.08 || dw < -0.08) {
+                // asymmetric: the higher vert comes down 3x more
+                // than the lower rises, so the transition widens
+                // mostly on the tube side, not into the torso.
+                var excess = (dw > 0 ? dw - 0.08 : dw + 0.08);
+                wSmooth[ga] -= excess * 0.75;
+                wSmooth[gb] += excess * 0.25;
+                moved = true;
+              }
+            }
+          }
+          for (var gf = 0; gf < pos.count; gf++) {
+            if (wCuffArr[gf] > wSmooth[gf]) wSmooth[gf] = wCuffArr[gf];
+          }
+          if (!moved) break;
+        }
+        // Weld-equalize after the limiter: coincident seam verts
+        // must carry IDENTICAL weight (Δw 0.08 across a weld edge
+        // opens a ~1cm seam gap). Equalize, re-limit, equalize.
+        for (var wc = 0; wc < 3; wc++) {
+          Object.keys(weldMap).forEach(function (wk4) {
+            var list = weldMap[wk4]; if (list.length < 2) return;
+            var mean = 0; for (var mi2 = 0; mi2 < list.length; mi2++) mean += wSmooth[list[mi2]];
+            mean /= list.length;
+            for (var mj2 = 0; mj2 < list.length; mj2++) wSmooth[list[mj2]] = mean;
+          });
+          for (var gi2 = 0; gi2 < 30; gi2++) {
+            var moved2 = false;
+            for (var ga2 = 0; ga2 < pos.count; ga2++) {
+              var nb3 = adj[ga2]; if (!nb3.length) continue;
+              for (var gn2 = 0; gn2 < nb3.length; gn2++) {
+                var gb2 = nb3[gn2]; if (gb2 <= ga2) continue;
+                var dw2 = wSmooth[ga2] - wSmooth[gb2];
+                if (dw2 > 0.08 || dw2 < -0.08) {
+                  var excess2 = (dw2 > 0 ? dw2 - 0.08 : dw2 + 0.08);
+                  wSmooth[ga2] -= excess2 * 0.75;
+                  wSmooth[gb2] += excess2 * 0.25;
+                  moved2 = true;
+                }
+              }
+            }
+            for (var gf2 = 0; gf2 < pos.count; gf2++) {
+              if (wCuffArr[gf2] > wSmooth[gf2]) wSmooth[gf2] = wCuffArr[gf2];
+            }
+            if (!moved2) break;
+          }
+        }
+        Object.keys(weldMap).forEach(function (wk5) {
+          var list = weldMap[wk5]; if (list.length < 2) return;
+          var mean = 0; for (var mi3 = 0; mi3 < list.length; mi3++) mean += wSmooth[list[mi3]];
+          mean /= list.length;
+          for (var mj3 = 0; mj3 < list.length; mj3++) wSmooth[list[mj3]] = mean;
+        });
       }
       return { mesh: mesh, base: base, localInv: null, origN: origN, bendW: new Float32Array(pos.count), hoodW: new Float32Array(pos.count), wSmooth: wSmooth };
     });
@@ -465,11 +558,9 @@
   // the arm axis. Works in garment-normalized space (H=1, centered).
   // v18: cuffs taper to the wrist (cuffTaper along the sleeve axis) and
   // the hood folds down behind the neck when a cap is worn (hoodAmt).
-  function applySleeveBend(g, facts, theta, hoodAmt, fArm, liftN, zPushN, stretchDyn) {
+  function applySleeveBend(g, facts, theta, hoodAmt, fArm, liftN, zPushN, stretchDyn, jt, p) {
     if (!g.bendParts) return;
     liftN = liftN || 0; zPushN = zPushN || 0;
-    var px = facts.shoulderHalf, py = facts.pivotT - 0.5;
-    var cos = Math.cos(theta), sin = Math.sin(theta);
     g.bendParts.forEach(function (part) {
       var pos = part.mesh.geometry.attributes.position;
       if (!part.localInv) {
@@ -478,50 +569,43 @@
         part.localInv = new THREE.Matrix4().copy(m).invert();
       }
       var v = new THREE.Vector3();
-      var ax = px, ay = py, bx = facts.cuffX, by = facts.cuffT - 0.5;
-      var abx = bx - ax, aby = by - ay;
       for (var i = 0; i < pos.count; i++) {
         var bxv = part.base[i * 3], byv = part.base[i * 3 + 1], bz = part.base[i * 3 + 2];
-        // v20: bend weight from the pure helper — base armhole weight
-        // plus the inner-tube weight (inward-facing forearm verts)
-        // that fixes the front pouch. inwardN from original normals.
+        // v23: bend weight from the pure helper — relative gates
+        // (proj + dist3 + cuffT-anchored t-window) give the whole
+        // tube full weight on every jacket (v22's absolute gates
+        // left the coat's mid-sleeve at w≈0). inwardN from
+        // original normals.
         var inwardN = part.origN ? part.origN[i * 3] * Math.sign(bxv || 1) : 0;
-        var bwRes = L.sleeveBendWeight(bxv, byv, bz, inwardN, facts);
+        var bwRes = L.sleeveBendWeight(bxv, byv, bz, inwardN, facts, part.origN ? part.origN[i * 3 + 2] : 0);
         var u = bwRes.u;
-        var w = part.wSmooth ? part.wSmooth[i] : bwRes.w;
+        // Slight overdrive: smoothed wall weights settle ~0.85,
+        // leaving rotation/z-centering 15% short and the arm
+        // poking out of the tube's medial-back quadrant. The
+        // weight field is already gradient-limited, so a 25%
+        // overdrive keeps transitions smooth (v23: parka wall
+        // verts smoothed to 0.83 and under-bent).
+        var w = Math.min(1, (part.wSmooth ? part.wSmooth[i] : bwRes.w) * 1.25);
         var x = bxv, y = byv, zz = bz;
         if (w > 0) {
-          var s = Math.sign(bxv || 1);
-          // v18 cuff taper: pull the sleeve tube toward its axis near
-          // the cuff so the opening hugs the wrist instead of flaring.
-          // v20 arc bend: rotate by theta*w (taper/stretch blended by
-          // w) instead of chord-blending toward the fully rotated
-          // point — chord blending sheared the parka's long sleeve
-          // triangles into spikes where w ramped along the arm.
-          var tap = Math.min(L.cuffTaper(u), L.sleeveTaper(u, fArm));
-          var tapEff = 1 + (tap - 1) * w;
-          var axp = s * (ax + abx * u), ayp = ay + aby * u;
-          // v22: taper is RADIAL only — pulling toward the axis POINT
-          // also dragged cuff-rim verts back along the axis (u is
-          // clamped at 1 past the cuff center), shortening the
-          // sleeve end. Preserve the along-axis coordinate; scale
-          // only the radial offset.
-          var abLen = Math.hypot(abx, aby) || 1;
-          var dirx = s * abx / abLen, diry = aby / abLen;
-          var ox = bxv - axp, oy = byv - ayp;
-          var along = ox * dirx + oy * diry;
-          var tx = axp + along * dirx + (ox - along * dirx) * tapEff;
-          var ty = ayp + along * diry + (oy - along * diry) * tapEff;
-          var tz = bz * tapEff;
-          var dx = Math.abs(tx) - px, dy = ty - py;
-          // v21: stretch solved per body so the cuff lands at wrist
-          // height on every jacket (parka was 3/4-sleeved).
-          var stretch = 1 + (((stretchDyn != null ? stretchDyn : facts.sleeveStretch) || 1) - 1) * w;
-          var ca = Math.cos(theta * w), sa = Math.sin(theta * w);
-          x = s * (px + (dx * ca - dy * sa) * stretch);
-          y = py + (dx * sa + dy * ca) * stretch;
-          zz = tz;
+          // v23: bend math lives in the pure helper (radial taper,
+          // z-centering onto the arm-axis z, arc rotation) so the
+          // logic tests assert the exact transform rendered here.
+          var stretch = (stretchDyn != null ? stretchDyn : facts.sleeveStretch) || 1;
+          var zTargetN = null, xShiftN = 0, tapFloorN = 0;
+          if (jt && p) {
+            var aw = L.axisWorldAt(p, facts, jt, theta, stretch, u);
+            zTargetN = (L.armAxisZAt(aw[1], p) - jt.position[2]) / jt.scale[2];
+            xShiftN = (L.armAxisXAt(aw[1], p) - aw[0]) / jt.scale[0];
+            // v23: taper floor so tube world x-radius >= arm + 14mm
+            if (facts.tubeRx) tapFloorN = Math.min(1.12, (0.052 * (fArm || 1) + 0.042) / (facts.tubeRx * jt.scale[0]));
+          }
+          var bp = L.bendSleevePoint(bxv, byv, bz, w, u, theta, stretch, facts, fArm, zTargetN, xShiftN, tapFloorN);
+          x = bp[0]; y = bp[1]; zz = bp[2];
         }
+        // v23: tame long-coat hem fins at hip height.
+        var ht = L.hemTame(x, y, zz, facts);
+        x = ht[0]; y = ht[1]; zz = ht[2];
         // v18 hood fold-down (weight excludes sleeves/outer shoulders).
         var hw = 0;
         if (facts.hoodBaseT && hoodAmt > 0) {
@@ -746,7 +830,7 @@
       var liftW = L.shoulderLift(state.params, facts, t);
       var stretchDyn = L.sleeveStretchFor(state.params, facts, t);
       applySleeveBend(g, facts, L.sleeveBendAngle(state.params, facts, t), hoodAmt, state.params.fArm,
-        liftW / t.scale[1], ((liftW > 0 ? 0.095 : 0) / t.scale[2]), stretchDyn);
+        liftW / t.scale[1], ((liftW > 0 ? 0.095 : 0) / t.scale[2]), stretchDyn, t, state.params);
     }
     if (L.SHOE_FACTS[g.modelKey]) applyShoeShape(g);
   }
@@ -811,6 +895,42 @@
     return outfitChain;
   }
 
+  // v23 fly-on settle watchdog: a device swap once stuck as a
+  // translucent ghost shell for >5s (settled only after swapping
+  // away and back). Every anim gets a timer that force-completes
+  // it at dur+200ms (~720ms worst case) independent of rAF
+  // hiccups: worn pieces snap to their fitted transform with
+  // solid materials, returning pieces hide.
+  function forceSettle(section) {
+    var w = worn[section];
+    if (w && w.anim) {
+      if (w.anim.dir === "out") {
+        w.entry.parts.forEach(function (g) { g.group.visible = false; });
+        worn[section] = null;
+      } else {
+        w.anim = null;
+        w.entry.parts.forEach(function (g) {
+          g.modelKey = w.entry.modelKey;
+          (g.materials || []).forEach(function (m) { if (m.opacity !== undefined && m.opacity < 1) m.opacity = 1; });
+          placePart(g, section, null, performance.now());
+        });
+      }
+    }
+    var ret = returning[section];
+    if (ret && ret.length) {
+      ret.forEach(function (r) { r.entry.parts.forEach(function (g) { g.group.visible = false; }); });
+      returning[section] = [];
+    }
+  }
+  function armWatchdog(section, anim) {
+    if (!anim) return;
+    setTimeout(function () {
+      var w = worn[section];
+      if (w && w.anim === anim) forceSettle(section);
+      else if ((returning[section] || []).some(function (r) { return r.anim === anim; })) forceSettle(section);
+    }, anim.dur + 200);
+  }
+
   async function applyOutfit(outfit) { pendingOutfit = outfit;
     if (!visible || failed || !humanLoaded) return;
     var token = loadToken;
@@ -822,6 +942,7 @@
       if (!want) {
         if (cur && curId) {
           cur.anim = { dir: "out", t0: performance.now(), dur: reducedMotion ? 1 : RETURN_MS };
+          armWatchdog(section, cur.anim);
           (returning[section] = returning[section] || []).push(cur);
           worn[section] = null;
         }
@@ -832,11 +953,11 @@
           cur.color = want.color;
           applyColorToEntry(cur.entry, want.product, want.color);
         }
-        if (cur.anim && cur.anim.dir === "out") cur.anim = { dir: "in", t0: performance.now(), dur: reducedMotion ? 1 : FLY_MS };
+        if (cur.anim && cur.anim.dir === "out") { cur.anim = { dir: "in", t0: performance.now(), dur: reducedMotion ? 1 : FLY_MS }; armWatchdog(section, cur.anim); }
         continue;
       }
       // Swap: outgoing flies back, incoming loads then flies on.
-      if (cur && curId) cur.anim = { dir: "out", t0: performance.now(), dur: reducedMotion ? 1 : RETURN_MS };
+      if (cur && curId) { cur.anim = { dir: "out", t0: performance.now(), dur: reducedMotion ? 1 : RETURN_MS }; armWatchdog(section, cur.anim); }
       var entry;
       try { entry = await loadGarmentEntry(want.product); }
       catch (e) {
@@ -856,12 +977,14 @@
       if (prev && prev.entry !== entry) {
         if (!prev.anim || prev.anim.dir !== "out") {
           prev.anim = { dir: "out", t0: performance.now(), dur: reducedMotion ? 1 : RETURN_MS };
+          armWatchdog(section, prev.anim);
         }
         prev.entry.parts.forEach(function (g) { g.modelKey = prev.entry.modelKey; });
         (returning[section] = returning[section] || []).push(prev);
         if (prev.outgoing) { returning[section].push(prev.outgoing); prev.outgoing = null; }
       }
       worn[section] = { product: want.product, color: want.color, entry: entry, anim: { dir: "in", t0: performance.now(), dur: reducedMotion ? 1 : FLY_MS } };
+      armWatchdog(section, worn[section].anim);
       applyColorToEntry(entry, want.product, want.color);
       state.morphDirty = true;
     }
@@ -1091,15 +1214,15 @@
   // Test hook (ghost stress): visible garment parts vs the parts
   // that should be visible (worn + returning).
   function testCounts() {
-    var vis = 0, wornN = 0, retN = 0;
+    var vis = 0, wornN = 0, retN = 0, anims = 0;
     Object.keys(garmentCache).forEach(function (k) {
       garmentCache[k].parts.forEach(function (g) { if (g.group.visible) vis++; });
     });
     L.SECTIONS.forEach(function (section) {
-      if (worn[section]) wornN += worn[section].entry.parts.length;
-      (returning[section] || []).forEach(function (r) { retN += r.entry.parts.length; });
+      if (worn[section]) { wornN += worn[section].entry.parts.length; if (worn[section].anim) anims++; }
+      (returning[section] || []).forEach(function (r) { retN += r.entry.parts.length; anims++; });
     });
-    return { visibleParts: vis, wornParts: wornN, returningParts: retN, cacheEntries: Object.keys(garmentCache).length };
+    return { visibleParts: vis, wornParts: wornN, returningParts: retN, animsPending: anims, cacheEntries: Object.keys(garmentCache).length };
   }
 
   // Test hook (round 6): live cuff diagnostics — world Y of the
