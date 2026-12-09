@@ -251,12 +251,12 @@
   // body); hoodBaseT (hooded models) = t where the hood starts — the hood
   // is worn UP: Y scale maps shoulder→hood-top onto shoulder→head-top.
   var GARMENT_FACTS = {
-    "jacket-puffer":     { torsoW: 0.60, torsoD: 0.50, shoulderHalf: 0.300, cuffX: 0.409, cuffT: 0.049, shoulderTopT: 0.86, pivotT: 0.88, sleeveStretch: 1.16, easeX: 1.13, easeZ: 1.16, zOff: 0.004, hemDrop: 0.040 },
-    "jacket-biker":      { torsoW: 0.46, torsoD: 0.40, shoulderHalf: 0.240, cuffX: 0.407, cuffT: 0.057, shoulderTopT: 0.86, pivotT: 0.88, sleeveStretch: 1.14, easeX: 1.28, easeZ: 1.30, zOff: 0.010, hemDrop: 0.040 },
-    "jacket-ski":        { torsoW: 0.467, torsoD: 0.274, shoulderHalf: 0.215, cuffX: 0.310, cuffT: 0.073, shoulderTopT: 0.68, pivotT: 0.74, sleeveStretch: 0.85, easeX: 1.15, easeZ: 1.20, zOff: 0.004, hoodBaseT: 0.68 },
-    "jacket-parka":      { torsoW: 0.474, torsoD: 0.328, shoulderHalf: 0.218, cuffX: 0.289, cuffT: 0.126, shoulderTopT: 0.70, pivotT: 0.76, sleeveStretch: 0.84, easeX: 1.16, easeZ: 1.26, zOff: 0.010, hoodBaseT: 0.70 },
-    "jacket-coat":       { torsoW: 0.430, torsoD: 0.256, shoulderHalf: 0.192, cuffX: 0.233, cuffT: 0.380, shoulderTopT: 0.92, pivotT: 0.90, sleeveStretch: 1.05, easeX: 1.18, easeZ: 1.22, zOff: 0.006, hemDrop: 0.340 },
-    "jacket-windbreaker":{ torsoW: 0.607, torsoD: 0.394, shoulderHalf: 0.291, cuffX: 0.361, cuffT: 0.124, shoulderTopT: 0.86, pivotT: 0.88, sleeveStretch: 1.14, easeX: 1.12, easeZ: 1.15, zOff: 0.004, hemDrop: 0.020 }
+    "jacket-puffer":     { torsoW: 0.60, torsoD: 0.50, shoulderHalf: 0.300, cuffX: 0.409, cuffT: 0.049, shoulderTopT: 0.86, pivotT: 0.88, sleeveStretch: 1.16, easeX: 1.16, easeZ: 1.22, zOff: 0.004, hemDrop: 0.100 },
+    "jacket-biker":      { torsoW: 0.46, torsoD: 0.40, shoulderHalf: 0.240, cuffX: 0.407, cuffT: 0.057, shoulderTopT: 0.86, pivotT: 0.88, sleeveStretch: 1.14, easeX: 1.28, easeZ: 1.30, zOff: 0.010, hemDrop: 0.080, tuckMul: 0.4 },
+    "jacket-ski":        { torsoW: 0.467, torsoD: 0.274, shoulderHalf: 0.215, cuffX: 0.310, cuffT: 0.073, shoulderTopT: 0.68, pivotT: 0.74, sleeveStretch: 0.85, easeX: 1.18, easeZ: 1.26, zOff: 0.004, hoodBaseT: 0.68 },
+    "jacket-parka":      { torsoW: 0.474, torsoD: 0.328, shoulderHalf: 0.218, cuffX: 0.289, cuffT: 0.126, shoulderTopT: 0.70, pivotT: 0.76, sleeveStretch: 0.84, easeX: 1.19, easeZ: 1.32, zOff: 0.010, hoodBaseT: 0.70 },
+    "jacket-coat":       { torsoW: 0.430, torsoD: 0.256, shoulderHalf: 0.192, cuffX: 0.233, cuffT: 0.380, shoulderTopT: 0.92, pivotT: 0.90, sleeveStretch: 1.05, easeX: 1.21, easeZ: 1.28, zOff: 0.006, hemDrop: 0.340 },
+    "jacket-windbreaker":{ torsoW: 0.607, torsoD: 0.394, shoulderHalf: 0.291, cuffX: 0.361, cuffT: 0.124, shoulderTopT: 0.86, pivotT: 0.88, sleeveStretch: 1.14, easeX: 1.15, easeZ: 1.21, zOff: 0.004, hemDrop: 0.060 }
   };
 
   // Cap facts (x-normalized: model width = 1). yMul scales height, yOff is
@@ -279,7 +279,7 @@
       profile: [[0.05,0.177,0.247,0.247],[0.10,0.179,0.252,0.247],[0.15,0.174,0.254,0.245],[0.20,0.167,0.258,0.238],[0.25,0.157,0.263,0.234],[0.30,0.161,0.267,0.232],[0.35,0.169,0.267,0.233],[0.40,0.172,0.270,0.229],[0.45,0.173,0.262,0.227],[0.50,0.182,0.241,0.211],[0.55,0.187,0.242,0.198],[0.60,0.185,0.313,0.126],[0.65,0.174,0.359,0.071],[0.70,0.092,0.370,0.026]] },
     "shoe-running": { heelFill: 0.06, breastDrop: 0.05, hRatio: 0.502, wRatio: 0.390, targetH: 0.44, shaftCzn: 0.287, ankleH: 0.14, ballHalfW: 0.195, widthProfile: [[0,0.156],[0.1,0.172],[0.2,0.172],[0.3,0.163],[0.4,0.172],[0.5,0.190],[0.6,0.195],[0.7,0.191],[0.8,0.173],[0.9,0.139],[1,0.02]], soleProfile: [[0,0.121],[0.05,0.156],[0.1,0.165],[0.15,0.172],[0.2,0.172],[0.3,0.161],[0.4,0.161],[0.5,0.182],[0.6,0.195],[0.7,0.191],[0.8,0.173],[0.85,0.131],[0.9,0.10],[1,0.02]],
       profile: [[0.05,0.172,0.249,0.249],[0.10,0.172,0.248,0.248],[0.15,0.165,0.258,0.240],[0.20,0.159,0.267,0.230],[0.25,0.162,0.281,0.219],[0.30,0.163,0.287,0.211],[0.35,0.149,0.294,0.205],[0.40,0.151,0.302,0.198],[0.45,0.139,0.305,0.194]] },
-    "shoe-boot":    { heelFill: 0.105, breastDrop: 0.05, hRatio: 0.850, wRatio: 0.418, targetH: 0.52, shaftCzn: 0.250, ankleH: 0.15, ballHalfW: 0.209, widthProfile: [[0,0.132],[0.1,0.151],[0.2,0.157],[0.3,0.171],[0.4,0.192],[0.5,0.208],[0.6,0.209],[0.7,0.204],[0.8,0.183],[0.9,0.140],[1,0.02]], soleProfile: [[0,0.054],[0.05,0.102],[0.1,0.115],[0.15,0.120],[0.2,0.120],[0.25,0.120],[0.35,0.150],[0.45,0.191],[0.5,0.203],[0.6,0.209],[0.7,0.204],[0.8,0.183],[0.9,0.139],[1,0.02]],
+    "shoe-boot":    { heelFill: 0.06, breastDrop: 0.05, easeD: 0.012, hRatio: 0.850, wRatio: 0.418, targetH: 0.52, shaftCzn: 0.250, ankleH: 0.15, ballHalfW: 0.209, widthProfile: [[0,0.132],[0.1,0.151],[0.2,0.157],[0.3,0.171],[0.4,0.192],[0.5,0.208],[0.6,0.209],[0.7,0.204],[0.8,0.183],[0.9,0.140],[1,0.02]], soleProfile: [[0,0.054],[0.05,0.102],[0.1,0.115],[0.15,0.120],[0.2,0.120],[0.25,0.120],[0.35,0.150],[0.45,0.191],[0.5,0.203],[0.6,0.209],[0.7,0.204],[0.8,0.183],[0.9,0.139],[1,0.02]],
       profile: [[0.05,0.192,0.263,0.236],[0.10,0.190,0.259,0.240],[0.15,0.188,0.254,0.244],[0.20,0.181,0.250,0.249],[0.25,0.169,0.250,0.250],[0.30,0.158,0.250,0.250],[0.35,0.146,0.253,0.246],[0.40,0.135,0.263,0.236],[0.45,0.129,0.271,0.229],[0.50,0.129,0.280,0.219],[0.55,0.129,0.281,0.214],[0.60,0.126,0.275,0.208],[0.65,0.139,0.268,0.205],[0.70,0.139,0.264,0.204],[0.75,0.137,0.260,0.206],[0.80,0.136,0.258,0.204]] },
     "shoe-oxford":  { heelFill: 0.05, breastDrop: 0.05, soleTuck: 0.02, hRatio: 0.412, wRatio: 0.354, targetH: 0.38, shaftCzn: 0.267, ankleH: 0.13, ballHalfW: 0.177, widthProfile: [[0,0.111],[0.1,0.125],[0.2,0.130],[0.3,0.145],[0.4,0.164],[0.5,0.176],[0.6,0.177],[0.7,0.173],[0.8,0.152],[0.9,0.115],[1,0.02]], soleProfile: [[0,0.088],[0.05,0.111],[0.1,0.121],[0.15,0.125],[0.2,0.126],[0.3,0.135],[0.4,0.154],[0.5,0.172],[0.6,0.177],[0.7,0.173],[0.8,0.152],[0.9,0.115],[1,0.02]],
       profile: [[0.05,0.155,0.250,0.250],[0.10,0.154,0.250,0.249],[0.15,0.147,0.250,0.249],[0.20,0.136,0.252,0.247],[0.25,0.120,0.259,0.240],[0.30,0.131,0.267,0.233],[0.35,0.101,0.432,0.067]] }
@@ -395,13 +395,15 @@
       ankleHalfW: A.ankleW / 2, calfHalfW: A.calfW / 2,
       ankleHalfD: A.ankleD / 2, calfHalfD: A.calfD / 2,
       ankleYw: A.ankleY, calfYw: A.calfY,
-      easeW: 0.006, easeD: 0.007,
+      // v21: tighter shaft hug (was 6/7mm) + legTuck narrows the
+      // trouser so the shaft reads as hugging, not standing loose.
+      easeW: 0.004, easeD: (f.easeD != null ? f.easeD : 0.005),
       posR: posR, posL: posL,
       toeZ: posR[2] + (len / 2) * axis.z, heelZ: posR[2] - (len / 2) * axis.z,
       soleY: cy - f.targetH * sy / 2, shaftR: shaftR
     };
     fit.shaftTopYw = f.targetH * len;
-    fit.shaftTopHalfW = Math.min(legHalfWAt(fit, fit.shaftTopYw) + fit.easeW, fit.calfHalfW + 0.008);
+    fit.shaftTopHalfW = Math.min(legHalfWAt(fit, fit.shaftTopYw) + fit.easeW, fit.calfHalfW + 0.006);
     fit.shaftAnkleHalfW = legHalfWAt(fit, fit.ankleYw) + fit.easeW;
     return fit;
   }
@@ -423,7 +425,11 @@
     if (yn2 > 0.20) yn2 = 0.20 + (yn2 - 0.20) * mix(1, 0.88, wv);
     // Shaft weight first: heel widening must not fight the shaft's
     // absolute profile where the shaft takes over (zn~0.25 overlap).
-    var ws = smoothstep(0.055, 0.13, yn) * (1 - smoothstep(0.46, 0.56, zn));
+    // v21: ws reaches down to yn 0.02 so the shaft back plane
+    // continues to the sole and merges the heel block into the
+    // shaft silhouette (v20's brown heel read as a detached wedge
+    // behind/below the boot).
+    var ws = smoothstep(0.0, 0.06, yn) * (1 - smoothstep(0.46, 0.56, zn));
     // Heel widening (raw heels are narrower than the human heel),
     // sized from the SOLE-level profile (sole bottom corners are
     // rounder than the upper outline).
@@ -439,7 +445,10 @@
     if (ws > 0) {
       var yw = yn2 * fit.len;
       var prof = shaftProfileAt(f, yn);
-      var tHW = Math.min(legHalfWAt(fit, yw) + fit.easeW, fit.calfHalfW + 0.008);
+      var tHW = Math.min(legHalfWAt(fit, yw) + fit.easeW, fit.calfHalfW + 0.006);
+      // v21: below ankle height the shaft silhouette must still cover
+      // the heel width so the brown heel reads as part of the boot.
+      if (yw < fit.ankleYw) tHW = Math.max(tHW, fit.heelHalfW - 0.004);
       var tHD = legHalfDAt(fit, yw) + fit.easeD;
       var kx = clamp((tHW / fit.sx) / prof[1] / heelMix, 0.55, 3.20);
       x = x * mix(1, kx, ws) + fit.shaftCxNorm * ws;
@@ -496,13 +505,16 @@
   // along its whole length (radius ~ arm + 1.6cm at the wrist) with
   // an extra elbow pinch so the forearm hugs instead of finning.
   function sleeveTaper(u, fArm) {
-    var end = clamp((0.046 * (fArm || 1) + 0.016) / 0.088, 0.60, 0.92);
-    var t = mix(1, end, smoothstep(0.18, 0.82, u));
+    // v21: tighter tube — the v20 front view still showed the inner
+    // forearm panel ballooning below the elbow. End radius ~ arm +
+    // 1.0cm, stronger elbow pinch.
+    var end = clamp((0.040 * (fArm || 1) + 0.010) / 0.088, 0.52, 0.88);
+    var t = mix(1, end, smoothstep(0.14, 0.78, u));
     var e = Math.exp(-Math.pow((u - 0.55) / 0.16, 2));
-    return t * (1 - 0.10 * e);
+    return t * (1 - 0.16 * e);
   }
   function cuffTaper(u) {
-    return mix(1, 0.70, smoothstep(0.70, 1.0, u));
+    return mix(1, 0.64, smoothstep(0.66, 1.0, u));
   }
 
   // v20 sleeve bend weight (pure): how much a garment vertex follows
@@ -531,7 +543,10 @@
     // WIDE (0.10..-0.50) so the weight varies smoothly around the
     // tube circumference — a sharp gate sheared triangles into
     // black shards at the elbow. Blended over the base weight.
-    var wTube = smoothstep(0.13, 0.05, dist) * tGate * smoothstep(0.25, 0.60, u)
+    // v21: wider tube reach (dist 0.16, u from 0.15) — the v20
+    // front pouch survived because mid-forearm inner verts at
+    // dist 0.05..0.13 still bent less than the outer tube.
+    var wTube = smoothstep(0.16, 0.06, dist) * tGate * smoothstep(0.15, 0.45, u)
       * (1 - smoothstep(0.50, 0.60, t)) * smoothstep(0.10, -0.50, inwardN || 0);
     return { w: w + (1 - w) * wTube, u: u, dist: dist };
   }
@@ -546,7 +561,10 @@
   function shoulderLift(p, facts, jt) {
     var A = p.anchors;
     var slopeY = jt.position[1] + (facts.shoulderTopT - 0.5) * jt.scale[1];
-    return clamp((A.shoulderY + 0.09) - slopeY, 0, 0.11);
+    // v21: decisive margin (was +0.09/cap 0.11) — v20 still let the
+    // chest show at the side seam on heavy bodies and the device
+    // read dark lobes over the shoulders.
+    return clamp((A.shoulderY + 0.13) - slopeY, 0, 0.16);
   }
 
   // v20 shoulder shaping (normalized garment space): raise the
@@ -558,8 +576,10 @@
     if (!liftN && !zPushN) return [x, y, z];
     var t = y + 0.5;
     var topT = facts.shoulderTopT;
-    var bump = smoothstep(topT - 0.18, topT - 0.06, t)
-      * (1 - smoothstep(topT + 0.10, topT + 0.20, t))
+    // v21: wider bump reaching further down the chest so the slope
+    // covers the chest front with margin at every body.
+    var bump = smoothstep(topT - 0.30, topT - 0.10, t)
+      * (1 - smoothstep(topT + 0.12, topT + 0.24, t))
       // Torso only: sleeve verts past the armhole must not be
       // lifted/pushed (parka sleeve spikes).
       * (1 - smoothstep(facts.shoulderHalf + 0.01, facts.shoulderHalf + 0.05, Math.abs(x)));
@@ -580,18 +600,46 @@
   function chestTuck(x, y, z, p, amt) {
     if (!amt) return [x, y, z];
     var A = p.anchors;
-    var bandY = smoothstep(A.chestY - 0.10, A.chestY + 0.02, y)
-      * (1 - smoothstep(A.shoulderY + 0.03, A.shoulderY + 0.10, y));
-    var front = smoothstep(A.chestZc - 0.02, A.chestZc + 0.06, z);
+    // v21 decisive tuck: the tucked region is fully covered by the
+    // jacket (torso + deltoids), so shrinking it costs nothing
+    // visually and buys centimeters of poke-through margin. Front
+    // pull-in amt (0.055), wider band, lateral shrink toward the
+    // body axis, deltoid drop at full amt. Neck (|x| small, high
+    // y) and arms below the deltoid band are untouched.
+    var bandY = smoothstep(A.chestY - 0.30, A.chestY - 0.10, y)
+      * (1 - smoothstep(A.shoulderY - 0.01, A.shoulderY + 0.03, y));
+    var front = smoothstep(A.chestZc - 0.04, A.chestZc + 0.05, z);
     var dz = amt * bandY * front;
-    var delt = smoothstep(A.shoulderY - 0.04, A.shoulderY + 0.02, y)
-      * (1 - smoothstep(A.shoulderY + 0.06, A.shoulderY + 0.12, y))
-      * smoothstep(0.10, 0.18, Math.abs(x));
-    return [x, y - amt * 0.6 * delt, z - dz];
+    var delt = smoothstep(A.shoulderY - 0.06, A.shoulderY + 0.01, y)
+      * (1 - smoothstep(A.shoulderY + 0.02, A.shoulderY + 0.07, y))
+      * smoothstep(0.08, 0.16, Math.abs(x));
+    // Lateral shrink: torso + deltoid verts pull toward the axis.
+    var torsoGate = (1 - smoothstep(A.shoulderHalfW * 1.05, A.shoulderHalfW * 1.30, Math.abs(x)));
+    var lat = bandY * torsoGate;
+    var nx = x * (1 - 0.14 * lat) - Math.sign(x) * amt * 0.35 * delt;
+    return [nx, y - amt * 1.0 * delt, z - dz];
+  }
+
+  // v21 leg tuck (morphed human space): while shoes are worn, the
+  // trouser leg bottom pulls toward the leg axis so it enters the
+  // boot shaft cleanly instead of poking over the shaft rim. Band
+  // fades out above the calf; the foot itself is untouched (the
+  // shoe envelops it).
+  function legTuck(x, y, z, p, amt) {
+    if (!amt || Math.abs(x) < 0.04) return [x, y, z];
+    var A = p.anchors;
+    var band = smoothstep(0.02, 0.10, y) * (1 - smoothstep(0.30, 0.44, y));
+    if (band <= 0) return [x, y, z];
+    var side = x < 0 ? -1 : 1;
+    var ax = side * A.ankleX, az = A.ankleZ;
+    var k = 1 - 0.20 * amt * band;
+    return [ax + (x - ax) * k, y, az + (z - az) * k];
   }
 
   function yokeFactor(x, t) {
-    return smoothstep(0.60, 0.70, t) * (1 - smoothstep(0.27, 0.34, Math.abs(x)));
+    // v21: x gate widened so the shoulder CAPS get full lift too
+    // (device read caps near-black; local gate faded before them).
+    return smoothstep(0.58, 0.68, t) * (1 - smoothstep(0.34, 0.42, Math.abs(x)));
   }
 
   // Rotate a normal around Z by angle a (sleeve bend axis). Bent
@@ -615,27 +663,47 @@
   // jacket cuff lands on the arm axis at its final height, after the
   // radial sleeve stretch that brings the cuff down to wrist level.
   // Solved by Newton iteration through the full model→world mapping.
-  function sleeveBendAngle(p, facts, jt) {
+  // v21: the stretch itself is SOLVED per body so the cuff lands at
+  // wrist height on every jacket — fixed per-model stretches left
+  // the parka at 3/4 sleeves (bare forearms) on the device.
+  function cuffWorldAt(p, facts, jt, th, stretch) {
     var len = jt.scale[1], sx = jt.scale[0];
     var px = facts.shoulderHalf, py = facts.pivotT - 0.5;
     var dx = facts.cuffX - px, dy = (facts.cuffT - 0.5) - py;
-    var stretch = facts.sleeveStretch || 1;
-    function cuffWorld(th) {
-      var rx = px + (dx * Math.cos(th) - dy * Math.sin(th)) * stretch;
-      var ry = py + (dx * Math.sin(th) + dy * Math.cos(th)) * stretch;
-      return [rx * sx, jt.position[1] + ry * len];
-    }
+    var rx = px + (dx * Math.cos(th) - dy * Math.sin(th)) * stretch;
+    var ry = py + (dx * Math.sin(th) + dy * Math.cos(th)) * stretch;
+    return [rx * sx, jt.position[1] + ry * len];
+  }
+  function bendForStretch(p, facts, jt, stretch) {
     var th = 0;
     for (var i = 0; i < 8; i++) {
-      var cw = cuffWorld(th);
+      var cw = cuffWorldAt(p, facts, jt, th, stretch);
       var err = (armAxisXAt(cw[1], p) - 0.005) - cw[0];
       if (Math.abs(err) < 0.001) break;
-      var cw2 = cuffWorld(th + 0.01);
+      var cw2 = cuffWorldAt(p, facts, jt, th + 0.01, stretch);
       var d = (cw2[0] - cw[0]) / 0.01;
       if (Math.abs(d) < 1e-6) break;
       th = clamp(th + err / d, -0.30, 0.50);
     }
     return th;
+  }
+  function sleeveStretchFor(p, facts, jt) {
+    var wristY = p.anchors.handY + 0.055;
+    var stretch = facts.sleeveStretch || 1;
+    for (var i = 0; i < 6; i++) {
+      var th = bendForStretch(p, facts, jt, stretch);
+      var cw = cuffWorldAt(p, facts, jt, th, stretch);
+      var err = cw[1] - wristY; // cuff too high -> stretch more
+      if (Math.abs(err) < 0.004) break;
+      var cw2 = cuffWorldAt(p, facts, jt, bendForStretch(p, facts, jt, stretch + 0.02), stretch + 0.02);
+      var d = (cw2[1] - cw[1]) / 0.02;
+      if (Math.abs(d) < 1e-6) break;
+      stretch = clamp(stretch - err / d, 0.55, 1.55);
+    }
+    return stretch;
+  }
+  function sleeveBendAngle(p, facts, jt) {
+    return bendForStretch(p, facts, jt, sleeveStretchFor(p, facts, jt));
   }
 
   // Returns transforms in meters for the morphed body, keyed by model key
@@ -851,7 +919,8 @@
     legHalfWAt: legHalfWAt, legHalfDAt: legHalfDAt, shaftProfileAt: shaftProfileAt,
     widthProfileAt: widthProfileAt, soleProfileAt: soleProfileAt, shoeTaperAt: shoeTaperAt,
     hoodWeight: hoodWeight, hoodDownPoint: hoodDownPoint, cuffTaper: cuffTaper, sleeveTaper: sleeveTaper,
-    sleeveBendWeight: sleeveBendWeight, shoulderLift: shoulderLift, chestTuck: chestTuck, shoulderShape: shoulderShape, yokeFactor: yokeFactor, rotateNormalZ: rotateNormalZ,
+    sleeveBendWeight: sleeveBendWeight, shoulderLift: shoulderLift, chestTuck: chestTuck, legTuck: legTuck, shoulderShape: shoulderShape, yokeFactor: yokeFactor, rotateNormalZ: rotateNormalZ,
+    sleeveStretchFor: sleeveStretchFor, cuffWorldAt: cuffWorldAt,
     SECTIONS: SECTIONS, emptyOutfit: emptyOutfit, cloneOutfit: cloneOutfit,
     dressPiece: dressPiece, outfitPieces: outfitPieces,
     outfitCartPayload: outfitCartPayload, slotAnchor: slotAnchor,

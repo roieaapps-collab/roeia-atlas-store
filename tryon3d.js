@@ -150,7 +150,8 @@
     scene.add(front);
     // v18 yoke fill: the shoulder/chest yoke faces up-forward; a soft
     // top-front light lifts it to the product view's slate on ANGLE.
-    var topFill = new THREE.DirectionalLight(0xffffff, 1.3);
+    // v21: raised to 1.7 — device still read the caps near-black.
+    var topFill = new THREE.DirectionalLight(0xffffff, 1.7);
     topFill.position.set(0, 3.4, 2.4);
     scene.add(topFill);
     var rim = new THREE.DirectionalLight(0xffffff, 1.1);
@@ -277,7 +278,11 @@
   // left the visible band at ~82 vs sleeves ~125 on SwiftShader and
   // near-black on ANGLE — the band region, not the median, is the
   // acceptance surface.
-  var DARK_LIFT = { "jacket-ski": { t: 0.36, k: 0.50 } };
+  // v21: stronger lift — the device (ANGLE) still read the yoke/
+  // caps near-black while SwiftShader showed slate; the lift is
+  // saturation-gated so the orange body stays mathematically
+  // untouched and black garments stay black.
+  var DARK_LIFT = { "jacket-ski": { t: 0.42, k: 0.80 } };
   function applyDarkLift(mat, cfg) {
     var prev = mat.onBeforeCompile;
     mat.onBeforeCompile = function (shader) {
@@ -449,7 +454,7 @@
   // the arm axis. Works in garment-normalized space (H=1, centered).
   // v18: cuffs taper to the wrist (cuffTaper along the sleeve axis) and
   // the hood folds down behind the neck when a cap is worn (hoodAmt).
-  function applySleeveBend(g, facts, theta, hoodAmt, fArm, liftN, zPushN) {
+  function applySleeveBend(g, facts, theta, hoodAmt, fArm, liftN, zPushN, stretchDyn) {
     if (!g.bendParts) return;
     liftN = liftN || 0; zPushN = zPushN || 0;
     var px = facts.shoulderHalf, py = facts.pivotT - 0.5;
@@ -489,7 +494,9 @@
           var ty = ayp + (byv - ayp) * tapEff;
           var tz = bz * tapEff;
           var dx = Math.abs(tx) - px, dy = ty - py;
-          var stretch = 1 + ((facts.sleeveStretch || 1) - 1) * w;
+          // v21: stretch solved per body so the cuff lands at wrist
+          // height on every jacket (parka was 3/4-sleeved).
+          var stretch = 1 + (((stretchDyn != null ? stretchDyn : facts.sleeveStretch) || 1) - 1) * w;
           var ca = Math.cos(theta * w), sa = Math.sin(theta * w);
           x = s * (px + (dx * ca - dy * sa) * stretch);
           y = py + (dx * sa + dy * ca) * stretch;
@@ -717,8 +724,9 @@
     if (facts && state.params) {
       var hoodAmt = (section === "clothing" && worn.clothing) ? (worn.clothing.hoodAmt || 0) : 0;
       var liftW = L.shoulderLift(state.params, facts, t);
+      var stretchDyn = L.sleeveStretchFor(state.params, facts, t);
       applySleeveBend(g, facts, L.sleeveBendAngle(state.params, facts, t), hoodAmt, state.params.fArm,
-        liftW / t.scale[1], ((liftW > 0 ? 0.06 : 0) / t.scale[2]));
+        liftW / t.scale[1], ((liftW > 0 ? 0.095 : 0) / t.scale[2]), stretchDyn);
     }
     if (L.SHOE_FACTS[g.modelKey]) applyShoeShape(g);
   }
@@ -762,9 +770,11 @@
     var pos = humanMesh.geometry.attributes.position;
     var arr = pos.array, base = basePositions, p = state.params;
     var tuck = state.tuckAmt || 0;
+    var leg = state.legAmt || 0;
     for (var i = 0; i < arr.length; i += 3) {
       var v = L.morphVertex(base[i], base[i + 1], base[i + 2], p);
       if (tuck > 0) v = L.chestTuck(v[0], v[1], v[2], p, tuck);
+      if (leg > 0) v = L.legTuck(v[0], v[1], v[2], p, leg);
       arr[i] = v[0]; arr[i + 1] = v[1]; arr[i + 2] = v[2];
     }
     pos.needsUpdate = true;
@@ -874,16 +884,32 @@
     var movedNow = lerpMeasurements();
     // v20 chest tuck follows the jacket fly: full tuck once the
     // jacket lands, none without one (ramps with fly progress).
+    // v21: decisive 0.055 (was 0.025), scaled per jacket model
+    // (biker worn open keeps a milder tuck). Leg tuck follows the
+    // shoes fly so trousers enter the shaft cleanly.
     var tuckTarget = 0;
     if (worn.clothing) {
+      var cfacts = L.GARMENT_FACTS[worn.clothing.entry.modelKey];
+      var tuckFull = 0.055 * ((cfacts && cfacts.tuckMul) || 1);
       var ca = worn.clothing.anim;
       if (ca) {
         var ck = Math.min(1, (now - ca.t0) / Math.max(1, ca.dur));
-        tuckTarget = 0.025 * (ca.dir === "in" ? ck : 1 - ck);
-      } else tuckTarget = 0.025;
+        tuckTarget = tuckFull * (ca.dir === "in" ? ck : 1 - ck);
+      } else tuckTarget = tuckFull;
     }
     if (Math.abs((state.tuckAmt || 0) - tuckTarget) > 0.0004) {
       state.tuckAmt = tuckTarget; state.morphDirty = true;
+    }
+    var legTarget = 0;
+    if (worn.shoes) {
+      var sa = worn.shoes.anim;
+      if (sa) {
+        var sk = Math.min(1, (now - sa.t0) / Math.max(1, sa.dur));
+        legTarget = sa.dir === "in" ? sk : 1 - sk;
+      } else legTarget = 1;
+    }
+    if (Math.abs((state.legAmt || 0) - legTarget) > 0.004) {
+      state.legAmt = legTarget; state.morphDirty = true;
     }
     if (movedNow || state.morphDirty) {
       state.params = L.computeBodyParams(state.current); applyMorph(); state.morphDirty = false;
