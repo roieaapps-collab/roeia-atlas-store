@@ -251,12 +251,12 @@
   // body); hoodBaseT (hooded models) = t where the hood starts — the hood
   // is worn UP: Y scale maps shoulder→hood-top onto shoulder→head-top.
   var GARMENT_FACTS = {
-    "jacket-puffer":     { torsoW: 0.60, torsoD: 0.50, shoulderHalf: 0.300, cuffX: 0.409, cuffT: 0.049, pivotT: 0.88, sleeveStretch: 1.16, easeX: 1.13, easeZ: 1.16, zOff: 0.004, hemDrop: 0.040 },
-    "jacket-biker":      { torsoW: 0.46, torsoD: 0.40, shoulderHalf: 0.240, cuffX: 0.407, cuffT: 0.057, pivotT: 0.88, sleeveStretch: 1.14, easeX: 1.28, easeZ: 1.30, zOff: 0.010, hemDrop: 0.040 },
-    "jacket-ski":        { torsoW: 0.467, torsoD: 0.274, shoulderHalf: 0.215, cuffX: 0.310, cuffT: 0.073, pivotT: 0.74, sleeveStretch: 0.85, easeX: 1.15, easeZ: 1.20, zOff: 0.004, hoodBaseT: 0.68 },
-    "jacket-parka":      { torsoW: 0.474, torsoD: 0.328, shoulderHalf: 0.218, cuffX: 0.289, cuffT: 0.126, pivotT: 0.76, sleeveStretch: 0.84, easeX: 1.16, easeZ: 1.18, zOff: 0.004, hoodBaseT: 0.70 },
-    "jacket-coat":       { torsoW: 0.430, torsoD: 0.256, shoulderHalf: 0.192, cuffX: 0.233, cuffT: 0.380, pivotT: 0.90, sleeveStretch: 1.05, easeX: 1.18, easeZ: 1.22, zOff: 0.006, hemDrop: 0.340 },
-    "jacket-windbreaker":{ torsoW: 0.607, torsoD: 0.394, shoulderHalf: 0.291, cuffX: 0.361, cuffT: 0.124, pivotT: 0.88, sleeveStretch: 1.14, easeX: 1.12, easeZ: 1.15, zOff: 0.004, hemDrop: 0.020 }
+    "jacket-puffer":     { torsoW: 0.60, torsoD: 0.50, shoulderHalf: 0.300, cuffX: 0.409, cuffT: 0.049, shoulderTopT: 0.86, pivotT: 0.88, sleeveStretch: 1.16, easeX: 1.13, easeZ: 1.16, zOff: 0.004, hemDrop: 0.040 },
+    "jacket-biker":      { torsoW: 0.46, torsoD: 0.40, shoulderHalf: 0.240, cuffX: 0.407, cuffT: 0.057, shoulderTopT: 0.86, pivotT: 0.88, sleeveStretch: 1.14, easeX: 1.28, easeZ: 1.30, zOff: 0.010, hemDrop: 0.040 },
+    "jacket-ski":        { torsoW: 0.467, torsoD: 0.274, shoulderHalf: 0.215, cuffX: 0.310, cuffT: 0.073, shoulderTopT: 0.68, pivotT: 0.74, sleeveStretch: 0.85, easeX: 1.15, easeZ: 1.20, zOff: 0.004, hoodBaseT: 0.68 },
+    "jacket-parka":      { torsoW: 0.474, torsoD: 0.328, shoulderHalf: 0.218, cuffX: 0.289, cuffT: 0.126, shoulderTopT: 0.70, pivotT: 0.76, sleeveStretch: 0.84, easeX: 1.16, easeZ: 1.26, zOff: 0.010, hoodBaseT: 0.70 },
+    "jacket-coat":       { torsoW: 0.430, torsoD: 0.256, shoulderHalf: 0.192, cuffX: 0.233, cuffT: 0.380, shoulderTopT: 0.92, pivotT: 0.90, sleeveStretch: 1.05, easeX: 1.18, easeZ: 1.22, zOff: 0.006, hemDrop: 0.340 },
+    "jacket-windbreaker":{ torsoW: 0.607, torsoD: 0.394, shoulderHalf: 0.291, cuffX: 0.361, cuffT: 0.124, shoulderTopT: 0.86, pivotT: 0.88, sleeveStretch: 1.14, easeX: 1.12, easeZ: 1.15, zOff: 0.004, hemDrop: 0.020 }
   };
 
   // Cap facts (x-normalized: model width = 1). yMul scales height, yOff is
@@ -505,6 +505,105 @@
     return mix(1, 0.70, smoothstep(0.70, 1.0, u));
   }
 
+  // v20 sleeve bend weight (pure): how much a garment vertex follows
+  // the sleeve rotation. Base weight: near the sleeve axis segment,
+  // outside the armhole, below the hood line. Tube weight: the sleeve
+  // tube's INNER wall (normal pointing back toward the body axis,
+  // inwardN < 0) sits inside the armhole x-gate, so v19 left it
+  // unbent while the outer tube rotated up — the inner forearm panel
+  // sagged into a pouch below the elbow. Tube verts (close to the
+  // axis, forearm half, inward-facing) now bend with the tube; torso
+  // side verts face outward (inwardN > 0) and stay put.
+  // inwardN = original normal x * sign(x) in garment-normalized space.
+  function sleeveBendWeight(bxv, byv, bz, inwardN, facts) {
+    var px = facts.shoulderHalf, py = facts.pivotT - 0.5;
+    var t = byv + 0.5;
+    var lx = Math.abs(bxv);
+    var ax = px, ay = py, bx = facts.cuffX, by = facts.cuffT - 0.5;
+    var abx = bx - ax, aby = by - ay;
+    var abLen2 = abx * abx + aby * aby;
+    var u = clamp(((lx - ax) * abx + (byv - ay) * aby) / abLen2, 0, 1);
+    var dist = Math.hypot(lx - (ax + abx * u), byv - (ay + aby * u)) + Math.abs(bz) * 0.30;
+    var tGate = 1 - smoothstep(0.80, 0.90, t);
+    var w = smoothstep(0.24, 0.12, dist) * tGate * smoothstep(px + 0.01, px + 0.07, lx);
+    // Tube weight is forearm-only (u>0.4, t<0.55): looser gates
+    // bent armpit verts (v20 first cut). The inward-normal gate is
+    // WIDE (0.10..-0.50) so the weight varies smoothly around the
+    // tube circumference — a sharp gate sheared triangles into
+    // black shards at the elbow. Blended over the base weight.
+    var wTube = smoothstep(0.13, 0.05, dist) * tGate * smoothstep(0.25, 0.60, u)
+      * (1 - smoothstep(0.50, 0.60, t)) * smoothstep(0.10, -0.50, inwardN || 0);
+    return { w: w + (1 - w) * wTube, u: u, dist: dist };
+  }
+
+  // v20 yoke factor (pure): 1 on the shoulder/chest yoke band
+  // (upper torso, inside the armholes), 0 on sleeves/hem. Weights
+  // the try-on dark-texel lift so the yoke matches the product
+  // view's slate without washing the sleeve panels.
+  // v20 shoulder clearance: world-meter lift the jacket's shoulder
+  // slope (at facts.shoulderTopT) needs so it rests ABOVE the human
+  // shoulder/chest volume instead of the chest bursting through it.
+  function shoulderLift(p, facts, jt) {
+    var A = p.anchors;
+    var slopeY = jt.position[1] + (facts.shoulderTopT - 0.5) * jt.scale[1];
+    return clamp((A.shoulderY + 0.09) - slopeY, 0, 0.11);
+  }
+
+  // v20 shoulder shaping (normalized garment space): raise the
+  // shoulder-slope band (centered on shoulderTopT, off-center only
+  // so the zipper strip and collar stay put) by liftN and push its
+  // front edge forward by zPushN, so the slope covers the human
+  // chest instead of the black base t-shirt showing through.
+  function shoulderShape(x, y, z, facts, liftN, zPushN) {
+    if (!liftN && !zPushN) return [x, y, z];
+    var t = y + 0.5;
+    var topT = facts.shoulderTopT;
+    var bump = smoothstep(topT - 0.18, topT - 0.06, t)
+      * (1 - smoothstep(topT + 0.10, topT + 0.20, t))
+      // Torso only: sleeve verts past the armhole must not be
+      // lifted/pushed (parka sleeve spikes).
+      * (1 - smoothstep(facts.shoulderHalf + 0.01, facts.shoulderHalf + 0.05, Math.abs(x)));
+    if (bump <= 0) return [x, y, z];
+    var side = smoothstep(0.02, 0.07, Math.abs(x));
+    var front = smoothstep(-0.04, 0.03, z);
+    // z push reaches the zipper strip too (chest-center poke);
+    // y lift stays off-center so the collar does not distort.
+    var zSide = 0.35 + 0.65 * side;
+    return [x, y + liftN * bump * side, z + zPushN * bump * zSide * front];
+  }
+
+  // v20 chest tuck (morphed human space): pull the human chest
+  // front and deltoid tops inward by amt while a jacket is worn,
+  // so the chest never bursts through the jacket's shoulder slope
+  // or recessed zipper bands (parka/puffer center-chest poke).
+  // Invisible in practice: the tucked region sits under the jacket.
+  function chestTuck(x, y, z, p, amt) {
+    if (!amt) return [x, y, z];
+    var A = p.anchors;
+    var bandY = smoothstep(A.chestY - 0.10, A.chestY + 0.02, y)
+      * (1 - smoothstep(A.shoulderY + 0.03, A.shoulderY + 0.10, y));
+    var front = smoothstep(A.chestZc - 0.02, A.chestZc + 0.06, z);
+    var dz = amt * bandY * front;
+    var delt = smoothstep(A.shoulderY - 0.04, A.shoulderY + 0.02, y)
+      * (1 - smoothstep(A.shoulderY + 0.06, A.shoulderY + 0.12, y))
+      * smoothstep(0.10, 0.18, Math.abs(x));
+    return [x, y - amt * 0.6 * delt, z - dz];
+  }
+
+  function yokeFactor(x, t) {
+    return smoothstep(0.60, 0.70, t) * (1 - smoothstep(0.27, 0.34, Math.abs(x)));
+  }
+
+  // Rotate a normal around Z by angle a (sleeve bend axis). Bent
+  // sleeve normals come from rotating the model's ORIGINAL normals
+  // by theta*w — rigid rotation preserves shading; recomputing
+  // normals from sheared transition triangles tilted the yoke
+  // normals down and shaded the whole chest band near-black (v19).
+  function rotateNormalZ(nx, ny, nz, a) {
+    var c = Math.cos(a), s = Math.sin(a);
+    return [nx * c - ny * s, nx * s + ny * c, nz];
+  }
+
   // Arm axis x (one side) at world height y, from morphed anchors.
   function armAxisXAt(y, p) {
     var A = p.anchors;
@@ -555,7 +654,10 @@
       // Width: shoulder-driven so the armhole sits on the deltoid, but
       // never narrower than the chest needs (heavy bodies widen the
       // torso); the sleeve bend then aligns the cuff with the arm axis.
-      var shoulderScaleX = (A.shoulderHalfW * 1.05) / facts.shoulderHalf;
+      // v20: shoulder factor 1.12 (was 1.05) — the human deltoid
+      // poked through the jacket shoulder slope and the black
+      // t-shirt showed as a wide "yoke band" across the chest.
+      var shoulderScaleX = (A.shoulderHalfW * 1.12) / facts.shoulderHalf;
       var chestScaleX = (2 * A.chestHalfW * facts.easeX * clearMul) / facts.torsoW;
       var scaleX = Math.max(shoulderScaleX, chestScaleX);
       var scaleZ = (A.chestDepth * facts.easeZ * clearMul) / facts.torsoD;
@@ -572,6 +674,12 @@
         scaleY = topY - hemY;
         posY = topY - scaleY / 2;
       }
+      // v20 deltoid clearance lives in shoulderShape (vertex-level):
+      // the jacket's shoulder SLOPE surface must clear the human
+      // chest/shoulder volume, or the black base t-shirt shows
+      // through as a near-black chest band (the v19 "yoke" defect —
+      // texels/lighting were innocent; the human chest front sits
+      // ~14cm ahead of the jacket slope surface at seam height).
       return {
         position: [0, posY, A.chestZc + facts.zOff],
         scale: [scaleX, scaleY, scaleZ],
@@ -743,6 +851,7 @@
     legHalfWAt: legHalfWAt, legHalfDAt: legHalfDAt, shaftProfileAt: shaftProfileAt,
     widthProfileAt: widthProfileAt, soleProfileAt: soleProfileAt, shoeTaperAt: shoeTaperAt,
     hoodWeight: hoodWeight, hoodDownPoint: hoodDownPoint, cuffTaper: cuffTaper, sleeveTaper: sleeveTaper,
+    sleeveBendWeight: sleeveBendWeight, shoulderLift: shoulderLift, chestTuck: chestTuck, shoulderShape: shoulderShape, yokeFactor: yokeFactor, rotateNormalZ: rotateNormalZ,
     SECTIONS: SECTIONS, emptyOutfit: emptyOutfit, cloneOutfit: cloneOutfit,
     dressPiece: dressPiece, outfitPieces: outfitPieces,
     outfitCartPayload: outfitCartPayload, slotAnchor: slotAnchor,

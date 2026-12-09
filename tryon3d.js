@@ -269,19 +269,27 @@
   // dark low-saturation texels (the ski jacket's slate yoke), applied
   // in linear space before the recolor matrix. Saturation-gated so
   // the colored body is untouched; per-model so true-black garments
-  // (duffel, caps) never lift. Lighting increases were exhausted —
-  // the yoke still read near-black on ANGLE while the product view
-  // (same texture) showed slate.
-  var DARK_LIFT = { "jacket-ski": { t: 0.30, k: 0.30 } };
+  // (duffel, caps) never lift.
+  // v20: the lift is weighted by the per-vertex aYoke attribute
+  // (L.yokeFactor): full strength on the chest/shoulder yoke band,
+  // 30% on the sleeve panels (same slate texels, but they already
+  // read correctly under the studio fills). v19's uniform k=0.30
+  // left the visible band at ~82 vs sleeves ~125 on SwiftShader and
+  // near-black on ANGLE — the band region, not the median, is the
+  // acceptance surface.
+  var DARK_LIFT = { "jacket-ski": { t: 0.36, k: 0.50 } };
   function applyDarkLift(mat, cfg) {
     var prev = mat.onBeforeCompile;
     mat.onBeforeCompile = function (shader) {
       prev(shader);
       shader.uniforms.uLiftT = { value: cfg.t };
       shader.uniforms.uLiftK = { value: cfg.k };
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute float aYoke; varying float vYoke;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvYoke = aYoke;");
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform float uLiftT; uniform float uLiftK;")
-        .replace("if(uMode>0.5", "float _mx=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b));float _mn=min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b));float _sat=_mx>0.0001?(_mx-_mn)/_mx:0.0;float _lum=dot(diffuseColor.rgb,vec3(.299,.587,.114));float _gate=1.0-smoothstep(0.30,0.55,_sat);float _lift=uLiftK*max(0.0,uLiftT-_lum)*_gate;diffuseColor.rgb*=(_lum>0.0001?(_lum+_lift)/_lum:1.0);if(uMode>0.5");
+        .replace("#include <common>", "#include <common>\nuniform float uLiftT; uniform float uLiftK; varying float vYoke;")
+        .replace("if(uMode>0.5", "float _mx=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b));float _mn=min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b));float _sat=_mx>0.0001?(_mx-_mn)/_mx:0.0;float _lum=dot(diffuseColor.rgb,vec3(.299,.587,.114));float _gate=1.0-smoothstep(0.30,0.55,_sat);float _lift=uLiftK*max(0.0,uLiftT-_lum)*_gate*(0.30+0.70*vYoke);diffuseColor.rgb*=(_lum>0.0001?(_lum+_lift)/_lum:1.0);if(uMode>0.5");
     };
     mat.customProgramCacheKey = function () { return "roeia-recolor-lift"; };
   }
@@ -329,7 +337,11 @@
         // (slate shoulders/soles) match the product view's tone.
         // v18: 1.6 (was 1.25) — ANGLE renders darker than SwiftShader.
         m.envMapIntensity = 2.2;
-        if (doubleSide) m.side = THREE.DoubleSide;
+        // v20: jackets render double-sided — the sleeve bend opens
+        // hairline slits on long seam triangles (parka/puffer) and
+        // the human arm showed through as skin streaks; backfaces
+        // close them with jacket-colored fabric instead.
+        if (doubleSide || L.GARMENT_FACTS[modelKey]) m.side = THREE.DoubleSide;
         materials.push(m);
       });
     });
@@ -370,7 +382,65 @@
           origN[j * 3] = nv.x; origN[j * 3 + 1] = nv.y; origN[j * 3 + 2] = nv.z;
         }
       }
-      return { mesh: mesh, base: base, localInv: null, origN: origN, bendW: new Float32Array(pos.count) };
+      // v20: per-vertex yoke weight for the dark-texel lift shader.
+      var yoke = new Float32Array(pos.count);
+      for (var yi = 0; yi < pos.count; yi++) {
+        yoke[yi] = L.yokeFactor(base[yi * 3], base[yi * 3 + 1] + 0.5);
+      }
+      mesh.geometry.setAttribute("aYoke", new THREE.BufferAttribute(yoke, 1));
+      // v20: topology-smoothed bend weights. The raw per-vertex
+      // weight has cliffs at the cuff rim (adjacent verts 0.03 vs
+      // 0.90) that tore the parka/puffer sleeves into spikes;
+      // neighbor-averaging over triangle edges (20 x 0.6) brings
+      // worst edge stretch from 12x to <1.75x. Weights are
+      // body-independent (base space), so this runs once.
+      var wSmooth = null;
+      var bfacts = L.GARMENT_FACTS[modelKey];
+      if (bfacts && mesh.geometry.index) {
+        var idx = mesh.geometry.index.array;
+        var adj = [];
+        for (var ai = 0; ai < pos.count; ai++) adj.push([]);
+        for (var ti = 0; ti < idx.length; ti += 3) {
+          var ta = idx[ti], tb = idx[ti + 1], tc = idx[ti + 2];
+          adj[ta].push(tb, tc); adj[tb].push(ta, tc); adj[tc].push(ta, tb);
+        }
+        // Weld links: UV-seam duplicate verts share a position but
+        // no edges; without weld links they smooth to different
+        // weights and the seam opens into pale fins (parka sleeves).
+        var weldMap = {};
+        for (var wj = 0; wj < pos.count; wj++) {
+          var wk = Math.round(base[wj * 3] * 10000) + "," + Math.round(base[wj * 3 + 1] * 10000) + "," + Math.round(base[wj * 3 + 2] * 10000);
+          (weldMap[wk] = weldMap[wk] || []).push(wj);
+        }
+        Object.keys(weldMap).forEach(function (wk2) {
+          var list = weldMap[wk2];
+          for (var wa = 0; wa < list.length; wa++) for (var wb = wa + 1; wb < list.length; wb++) {
+            adj[list[wa]].push(list[wb]); adj[list[wb]].push(list[wa]);
+          }
+        });
+        wSmooth = new Float32Array(pos.count);
+        for (var wi = 0; wi < pos.count; wi++) {
+          var inN = origN ? origN[wi * 3] * Math.sign(base[wi * 3] || 1) : 0;
+          wSmooth[wi] = L.sleeveBendWeight(base[wi * 3], base[wi * 3 + 1], base[wi * 3 + 2], inN, bfacts).w;
+        }
+        for (var it = 0; it < 20; it++) {
+          var w2 = Float32Array.from(wSmooth);
+          for (var si = 0; si < pos.count; si++) {
+            var nb = adj[si]; if (!nb.length) continue;
+            var sum = 0; for (var ni2 = 0; ni2 < nb.length; ni2++) sum += wSmooth[nb[ni2]];
+            w2[si] = wSmooth[si] * 0.4 + (sum / nb.length) * 0.6;
+          }
+          wSmooth = w2;
+          // Weld-equalize: seam duplicates must move as one.
+          Object.keys(weldMap).forEach(function (wk3) {
+            var list = weldMap[wk3]; if (list.length < 2) return;
+            var mean = 0; for (var mi = 0; mi < list.length; mi++) mean += wSmooth[list[mi]];
+            mean /= list.length;
+            for (var mj = 0; mj < list.length; mj++) wSmooth[list[mj]] = mean;
+          });
+        }
+      }
+      return { mesh: mesh, base: base, localInv: null, origN: origN, bendW: new Float32Array(pos.count), hoodW: new Float32Array(pos.count), wSmooth: wSmooth };
     });
     return { group: group, materials: materials, bendParts: bendParts };
   }
@@ -379,8 +449,9 @@
   // the arm axis. Works in garment-normalized space (H=1, centered).
   // v18: cuffs taper to the wrist (cuffTaper along the sleeve axis) and
   // the hood folds down behind the neck when a cap is worn (hoodAmt).
-  function applySleeveBend(g, facts, theta, hoodAmt, fArm) {
+  function applySleeveBend(g, facts, theta, hoodAmt, fArm, liftN, zPushN) {
     if (!g.bendParts) return;
+    liftN = liftN || 0; zPushN = zPushN || 0;
     var px = facts.shoulderHalf, py = facts.pivotT - 0.5;
     var cos = Math.cos(theta), sin = Math.sin(theta);
     g.bendParts.forEach(function (part) {
@@ -393,35 +464,36 @@
       var v = new THREE.Vector3();
       var ax = px, ay = py, bx = facts.cuffX, by = facts.cuffT - 0.5;
       var abx = bx - ax, aby = by - ay;
-      var abLen2 = abx * abx + aby * aby;
       for (var i = 0; i < pos.count; i++) {
         var bxv = part.base[i * 3], byv = part.base[i * 3 + 1], bz = part.base[i * 3 + 2];
-        var t = byv + 0.5;
-        var lx = Math.abs(bxv);
-        var u = Math.min(1, Math.max(0, ((lx - ax) * abx + (byv - ay) * aby) / abLen2));
-        var dist = Math.hypot(lx - (ax + abx * u), byv - (ay + aby * u)) + Math.abs(bz) * 0.30;
-        // v18 yoke fix: bend weight starts OUTSIDE the armhole so the
-        // chest/shoulder yoke keeps its original normals (partial bend
-        // weights there tilted recomputed normals down and the yoke
-        // read near-black on ANGLE while sleeves stayed slate).
-        var w = L.smoothstep(0.24, 0.12, dist) * (1 - L.smoothstep(0.80, 0.90, t)) * L.smoothstep(px + 0.01, px + 0.07, lx);
+        // v20: bend weight from the pure helper — base armhole weight
+        // plus the inner-tube weight (inward-facing forearm verts)
+        // that fixes the front pouch. inwardN from original normals.
+        var inwardN = part.origN ? part.origN[i * 3] * Math.sign(bxv || 1) : 0;
+        var bwRes = L.sleeveBendWeight(bxv, byv, bz, inwardN, facts);
+        var u = bwRes.u;
+        var w = part.wSmooth ? part.wSmooth[i] : bwRes.w;
         var x = bxv, y = byv, zz = bz;
         if (w > 0) {
           var s = Math.sign(bxv || 1);
           // v18 cuff taper: pull the sleeve tube toward its axis near
           // the cuff so the opening hugs the wrist instead of flaring.
+          // v20 arc bend: rotate by theta*w (taper/stretch blended by
+          // w) instead of chord-blending toward the fully rotated
+          // point — chord blending sheared the parka's long sleeve
+          // triangles into spikes where w ramped along the arm.
           var tap = Math.min(L.cuffTaper(u), L.sleeveTaper(u, fArm));
+          var tapEff = 1 + (tap - 1) * w;
           var axp = s * (ax + abx * u), ayp = ay + aby * u;
-          var tx = axp + (bxv - axp) * tap;
-          var ty = ayp + (byv - ayp) * tap;
-          var tz = bz * tap;
+          var tx = axp + (bxv - axp) * tapEff;
+          var ty = ayp + (byv - ayp) * tapEff;
+          var tz = bz * tapEff;
           var dx = Math.abs(tx) - px, dy = ty - py;
-          var stretch = facts.sleeveStretch || 1;
-          var rx = s * (px + (dx * cos - dy * sin) * stretch);
-          var ry = py + (dx * sin + dy * cos) * stretch;
-          x = bxv + (rx - bxv) * w;
-          y = byv + (ry - byv) * w;
-          zz = bz + (tz - bz) * w;
+          var stretch = 1 + ((facts.sleeveStretch || 1) - 1) * w;
+          var ca = Math.cos(theta * w), sa = Math.sin(theta * w);
+          x = s * (px + (dx * ca - dy * sa) * stretch);
+          y = py + (dx * sa + dy * ca) * stretch;
+          zz = tz;
         }
         // v18 hood fold-down (weight excludes sleeves/outer shoulders).
         var hw = 0;
@@ -429,14 +501,29 @@
           var hd = L.hoodDownPoint(x, y, zz, facts, hoodAmt);
           x = hd[0]; y = hd[1]; zz = hd[2]; hw = hd[3];
         }
+        // v20 shoulder clearance shaping: raise the shoulder slope
+        // over the human chest/shoulder volume (the v19 "black
+        // yoke" was the base t-shirt bursting through the slope).
+        if (liftN > 0 || zPushN > 0) {
+          var ss2 = L.shoulderShape(x, y, zz, facts, liftN, zPushN);
+          x = ss2[0]; y = ss2[1]; zz = ss2[2];
+        }
         v.set(x, y, zz).applyMatrix4(part.localInv);
         pos.setXYZ(i, v.x, v.y, v.z);
-        if (part.bendW) part.bendW[i] = Math.max(w, hw);
+        if (part.bendW) part.bendW[i] = w;
+        if (part.hoodW) part.hoodW[i] = hw;
       }
       pos.needsUpdate = true;
       part.mesh.geometry.computeVertexNormals();
-      // v17: restore original normals outside the bent sleeve so panel
-      // shading matches the product viewer (which keeps model normals).
+      // v20 normals: bent-sleeve normals = the model's ORIGINAL
+      // normals rigidly rotated by theta*w (L.rotateNormalZ). v19
+      // blended recomputed normals from the bent geometry; in the
+      // bend transition zone the triangles shear between bent sleeve
+      // and unbent torso verts, tilting yoke normals down — the
+      // whole chest band shaded near-black on every jacket (ski,
+      // parka, puffer) while the product view showed slate/body
+      // color. Rigid rotation cannot shear. Hood-fold verts keep
+      // the recomputed blend (the fold is a real shape change).
       if (part.origN) {
         if (!part.origNLocal) {
           var nm2 = new THREE.Matrix3().getNormalMatrix(part.localInv);
@@ -448,20 +535,23 @@
           }
         }
         var nrm = part.mesh.geometry.attributes.normal;
-        var nv3 = new THREE.Vector3();
         for (var r = 0; r < nrm.count; r++) {
           var bw = part.bendW ? part.bendW[r] : 0;
-          if (bw >= 1) continue;
-          // v18 yoke: partial-weight verts (shoulder cap / yoke edge)
-          // keep their original normals outright; the blend tilted
-          // them down and the yoke read charcoal vs the product slate.
-          bw = bw < 0.35 ? 0 : bw * bw;
-          nv3.set(
-            part.origNLocal[r * 3] + (nrm.getX(r) - part.origNLocal[r * 3]) * bw,
-            part.origNLocal[r * 3 + 1] + (nrm.getY(r) - part.origNLocal[r * 3 + 1]) * bw,
-            part.origNLocal[r * 3 + 2] + (nrm.getZ(r) - part.origNLocal[r * 3 + 2]) * bw
-          ).normalize();
-          nrm.setXYZ(r, nv3.x, nv3.y, nv3.z);
+          var rn = L.rotateNormalZ(part.origNLocal[r * 3], part.origNLocal[r * 3 + 1], part.origNLocal[r * 3 + 2], theta * bw);
+          // Hood verts (bendW carries max(w, hoodW)): where the hood
+          // fold dominates, blend toward the recomputed normal.
+          var hwPart = part.hoodW ? part.hoodW[r] : 0;
+          if (hwPart > 0.001) {
+            var hb = Math.min(1, hwPart);
+            rn = [
+              rn[0] + (nrm.getX(r) - rn[0]) * hb,
+              rn[1] + (nrm.getY(r) - rn[1]) * hb,
+              rn[2] + (nrm.getZ(r) - rn[2]) * hb
+            ];
+            var il = 1 / Math.max(1e-6, Math.hypot(rn[0], rn[1], rn[2]));
+            rn = [rn[0] * il, rn[1] * il, rn[2] * il];
+          }
+          nrm.setXYZ(r, rn[0], rn[1], rn[2]);
         }
         nrm.needsUpdate = true;
       }
@@ -597,7 +687,7 @@
       var e = easeOutCubic(k);
       var slot = L.slotAnchor(section, state.params);
       // Shoes fly as a pair: offset each shoe's slot x by its fitted x.
-      var slotPos = [slot.position[0] + (g.key.slice(-2) === "-l" ? -0.09 : g.key.slice(-2) === "-r" ? 0.09 : 0), slot.position[1], slot.position[2]];
+      var slotPos = [slot.position[0] + (g.key.slice(-2) === "-l" ? -0.09 : g.key.slice(-2) === "-r" ? 0.06 : 0), slot.position[1], slot.position[2]];
       var from = anim.dir === "in" ? slotPos : pos;
       var to = anim.dir === "in" ? pos : slotPos;
       var fromS = anim.dir === "in" ? scl.map(function (s) { return s * slot.scaleMul; }) : scl;
@@ -626,7 +716,9 @@
     var facts = L.GARMENT_FACTS[g.modelKey];
     if (facts && state.params) {
       var hoodAmt = (section === "clothing" && worn.clothing) ? (worn.clothing.hoodAmt || 0) : 0;
-      applySleeveBend(g, facts, L.sleeveBendAngle(state.params, facts, t), hoodAmt, state.params.fArm);
+      var liftW = L.shoulderLift(state.params, facts, t);
+      applySleeveBend(g, facts, L.sleeveBendAngle(state.params, facts, t), hoodAmt, state.params.fArm,
+        liftW / t.scale[1], ((liftW > 0 ? 0.06 : 0) / t.scale[2]));
     }
     if (L.SHOE_FACTS[g.modelKey]) applyShoeShape(g);
   }
@@ -669,8 +761,10 @@
   function applyMorph() {if (!humanMesh || !state.params) return;
     var pos = humanMesh.geometry.attributes.position;
     var arr = pos.array, base = basePositions, p = state.params;
+    var tuck = state.tuckAmt || 0;
     for (var i = 0; i < arr.length; i += 3) {
       var v = L.morphVertex(base[i], base[i + 1], base[i + 2], p);
+      if (tuck > 0) v = L.chestTuck(v[0], v[1], v[2], p, tuck);
       arr[i] = v[0]; arr[i + 1] = v[1]; arr[i + 2] = v[2];
     }
     pos.needsUpdate = true;
@@ -778,6 +872,19 @@
     if (!visible || !renderer || !scene || !camera) return;
     rafId = requestAnimationFrame(loop);
     var movedNow = lerpMeasurements();
+    // v20 chest tuck follows the jacket fly: full tuck once the
+    // jacket lands, none without one (ramps with fly progress).
+    var tuckTarget = 0;
+    if (worn.clothing) {
+      var ca = worn.clothing.anim;
+      if (ca) {
+        var ck = Math.min(1, (now - ca.t0) / Math.max(1, ca.dur));
+        tuckTarget = 0.025 * (ca.dir === "in" ? ck : 1 - ck);
+      } else tuckTarget = 0.025;
+    }
+    if (Math.abs((state.tuckAmt || 0) - tuckTarget) > 0.0004) {
+      state.tuckAmt = tuckTarget; state.morphDirty = true;
+    }
     if (movedNow || state.morphDirty) {
       state.params = L.computeBodyParams(state.current); applyMorph(); state.morphDirty = false;
     }
