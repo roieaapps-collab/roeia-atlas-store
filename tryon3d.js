@@ -424,9 +424,12 @@
           }
         });
         wSmooth = new Float32Array(pos.count);
+        var wCuffArr = new Float32Array(pos.count);
         for (var wi = 0; wi < pos.count; wi++) {
           var inN = origN ? origN[wi * 3] * Math.sign(base[wi * 3] || 1) : 0;
-          wSmooth[wi] = L.sleeveBendWeight(base[wi * 3], base[wi * 3 + 1], base[wi * 3 + 2], inN, bfacts).w;
+          var bw0 = L.sleeveBendWeight(base[wi * 3], base[wi * 3 + 1], base[wi * 3 + 2], inN, bfacts);
+          wSmooth[wi] = bw0.w;
+          wCuffArr[wi] = bw0.wCuff || 0;
         }
         for (var it = 0; it < 20; it++) {
           var w2 = Float32Array.from(wSmooth);
@@ -443,6 +446,14 @@
             mean /= list.length;
             for (var mj = 0; mj < list.length; mj++) wSmooth[list[mj]] = mean;
           });
+        }
+        // v22: floor the smoothed weight at the cuff boost — the
+        // diffusion above averaged the coat's sparse rim verts back
+        // to w 0.29, leaving the tube end 18cm off the arm axis.
+        // The boost field itself ramps smoothly (proj 0.70..0.90),
+        // so the floor introduces no shear step.
+        for (var fi = 0; fi < pos.count; fi++) {
+          if (wCuffArr[fi] > wSmooth[fi]) wSmooth[fi] = wCuffArr[fi];
         }
       }
       return { mesh: mesh, base: base, localInv: null, origN: origN, bendW: new Float32Array(pos.count), hoodW: new Float32Array(pos.count), wSmooth: wSmooth };
@@ -490,8 +501,17 @@
           var tap = Math.min(L.cuffTaper(u), L.sleeveTaper(u, fArm));
           var tapEff = 1 + (tap - 1) * w;
           var axp = s * (ax + abx * u), ayp = ay + aby * u;
-          var tx = axp + (bxv - axp) * tapEff;
-          var ty = ayp + (byv - ayp) * tapEff;
+          // v22: taper is RADIAL only — pulling toward the axis POINT
+          // also dragged cuff-rim verts back along the axis (u is
+          // clamped at 1 past the cuff center), shortening the
+          // sleeve end. Preserve the along-axis coordinate; scale
+          // only the radial offset.
+          var abLen = Math.hypot(abx, aby) || 1;
+          var dirx = s * abx / abLen, diry = aby / abLen;
+          var ox = bxv - axp, oy = byv - ayp;
+          var along = ox * dirx + oy * diry;
+          var tx = axp + along * dirx + (ox - along * dirx) * tapEff;
+          var ty = ayp + along * diry + (oy - along * diry) * tapEff;
           var tz = bz * tapEff;
           var dx = Math.abs(tx) - px, dy = ty - py;
           // v21: stretch solved per body so the cuff lands at wrist
@@ -774,7 +794,7 @@
     for (var i = 0; i < arr.length; i += 3) {
       var v = L.morphVertex(base[i], base[i + 1], base[i + 2], p);
       if (tuck > 0) v = L.chestTuck(v[0], v[1], v[2], p, tuck);
-      if (leg > 0) v = L.legTuck(v[0], v[1], v[2], p, leg);
+      if (leg > 0) v = L.legTuck(v[0], v[1], v[2], p, leg, state.legTopY);
       arr[i] = v[0]; arr[i + 1] = v[1]; arr[i + 2] = v[2];
     }
     pos.needsUpdate = true;
@@ -907,6 +927,12 @@
         var sk = Math.min(1, (now - sa.t0) / Math.max(1, sa.dur));
         legTarget = sa.dir === "in" ? sk : 1 - sk;
       } else legTarget = 1;
+      // v22: shaft top height drives the ellipsoid leg tuck band.
+      var sf = L.SHOE_FACTS[worn.shoes.entry.modelKey];
+      if (sf && state.params) {
+        var lt = sf.targetH * (state.params.anchors.footLen + 0.026);
+        if (Math.abs((state.legTopY || 0) - lt) > 0.001) { state.legTopY = lt; state.morphDirty = true; }
+      }
     }
     if (Math.abs((state.legAmt || 0) - legTarget) > 0.004) {
       state.legAmt = legTarget; state.morphDirty = true;
@@ -1076,10 +1102,53 @@
     return { visibleParts: vis, wornParts: wornN, returningParts: retN, cacheEntries: Object.keys(garmentCache).length };
   }
 
+  // Test hook (round 6): live cuff diagnostics — world Y of the
+  // actual cuff-band verts (base-space u>0.90 near the sleeve axis)
+  // vs wrist height, plus the bend weight they carry. The v21
+  // logic test asserted on the idealized cuffWorldAt point while
+  // the rendered cuff sat at the elbow; this measures the render.
+  function cuffDiag() {
+    var w = worn.clothing;
+    if (!w || !state.params) return null;
+    var facts = L.GARMENT_FACTS[w.entry.modelKey];
+    if (!facts) return null;
+    var t = fittedFor(w.entry.parts[0].key);
+    var out = {
+      modelKey: w.entry.modelKey,
+      wristY: state.params.anchors.handY + 0.055,
+      handY: state.params.anchors.handY,
+      shoulderY: state.params.anchors.shoulderY,
+      stretch: L.sleeveStretchFor(state.params, facts, t),
+      theta: L.sleeveBendAngle(state.params, facts, t),
+      ideal: L.cuffWorldAt(state.params, facts, t, L.sleeveBendAngle(state.params, facts, t), L.sleeveStretchFor(state.params, facts, t)),
+      jt: t, parts: []
+    };
+    w.entry.parts.forEach(function (g) {
+      g.group.updateMatrixWorld(true);
+      (g.bendParts || []).forEach(function (part) {
+        var pos = part.mesh.geometry.attributes.position;
+        var ys = [], ws = [], v = new THREE.Vector3();
+        for (var i = 0; i < pos.count; i++) {
+          var bxv = part.base[i * 3], byv = part.base[i * 3 + 1], bz = part.base[i * 3 + 2];
+          var inwardN = part.origN ? part.origN[i * 3] * Math.sign(bxv || 1) : 0;
+          var bw = L.sleeveBendWeight(bxv, byv, bz, inwardN, facts);
+          if (bw.u > 0.90 && bw.dist < 0.12) {
+            v.set(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(part.mesh.matrixWorld);
+            ys.push(v.y); ws.push(part.wSmooth ? part.wSmooth[i] : bw.w);
+          }
+        }
+        ys.sort(function (a, b) { return a - b; }); ws.sort(function (a, b) { return a - b; });
+        function q(a, f) { return a.length ? a[Math.min(a.length - 1, Math.floor(f * a.length))] : null; }
+        out.parts.push({ n: ys.length, yMin: q(ys, 0), yMed: q(ys, 0.5), yMax: q(ys, 0.99), wMin: q(ws, 0), wMed: q(ws, 0.5), wMax: q(ws, 0.99) });
+      });
+    });
+    return out;
+  }
+
   window.RoeiaTryOn = {
     show: show, setColor: setColor, setPieceColor: setPieceColor,
     setOutfit: setOutfit, setMeasurements: setMeasurements, hide: hide,
-    _testCounts: testCounts
+    _testCounts: testCounts, _cuffDiag: cuffDiag
   };
   if (typeof window.__roeiaOnTryOnReady === "function") window.__roeiaOnTryOnReady();
 })();

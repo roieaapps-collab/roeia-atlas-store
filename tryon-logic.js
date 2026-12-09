@@ -255,7 +255,12 @@
     "jacket-biker":      { torsoW: 0.46, torsoD: 0.40, shoulderHalf: 0.240, cuffX: 0.407, cuffT: 0.057, shoulderTopT: 0.86, pivotT: 0.88, sleeveStretch: 1.14, easeX: 1.28, easeZ: 1.30, zOff: 0.010, hemDrop: 0.080, tuckMul: 0.4 },
     "jacket-ski":        { torsoW: 0.467, torsoD: 0.274, shoulderHalf: 0.215, cuffX: 0.310, cuffT: 0.073, shoulderTopT: 0.68, pivotT: 0.74, sleeveStretch: 0.85, easeX: 1.18, easeZ: 1.26, zOff: 0.004, hoodBaseT: 0.68 },
     "jacket-parka":      { torsoW: 0.474, torsoD: 0.328, shoulderHalf: 0.218, cuffX: 0.289, cuffT: 0.126, shoulderTopT: 0.70, pivotT: 0.76, sleeveStretch: 0.84, easeX: 1.19, easeZ: 1.32, zOff: 0.010, hoodBaseT: 0.70 },
-    "jacket-coat":       { torsoW: 0.430, torsoD: 0.256, shoulderHalf: 0.192, cuffX: 0.233, cuffT: 0.380, shoulderTopT: 0.92, pivotT: 0.90, sleeveStretch: 1.05, easeX: 1.21, easeZ: 1.28, zOff: 0.006, hemDrop: 0.340 },
+    // v22: cuff point re-measured to the model's actual sleeve-end
+    // ring center (0.192/0.413) — the v21 point (0.233/0.380) sat
+    // 4cm outside the model centerline and past the tube end
+    // (tube ends at proj 0.95), so the solved cuff never reached
+    // the visible sleeve end.
+    "jacket-coat":       { torsoW: 0.430, torsoD: 0.256, shoulderHalf: 0.192, cuffX: 0.192, cuffT: 0.413, shoulderTopT: 0.92, pivotT: 0.90, sleeveStretch: 1.05, easeX: 1.21, easeZ: 1.28, zOff: 0.006, hemDrop: 0.340 },
     "jacket-windbreaker":{ torsoW: 0.607, torsoD: 0.394, shoulderHalf: 0.291, cuffX: 0.361, cuffT: 0.124, shoulderTopT: 0.86, pivotT: 0.88, sleeveStretch: 1.14, easeX: 1.15, easeZ: 1.21, zOff: 0.004, hemDrop: 0.060 }
   };
 
@@ -269,20 +274,24 @@
 
   // Shoe facts (z-normalized: model length = 1, toe toward +Z for all
   // four). v19: profile = measured raw shaft cross-sections per height
-  // band [yn, halfW, zcZn, halfD] (yn from sole, zn from heel) — the
+  // band [yn, halfW, zcZn, halfD] (yn from sole, zn from heel).
+  // v22: halfW re-measured over the SHAFT band only (zn 0.18-0.36) —
+  // the v19 values included vamp/ball verts (boot 0.192 vs shaft-band
+  // 0.124 at yn 0.05), so kx under-scaled the shaft back to 55mm
+  // against a 67mm target and the heel block read detached. The
   // shaping sets ABSOLUTE target radii from the leg profile instead
   // of multiplying raw widths (v18 multiplied the wide heel/sole
   // verts by the shaft factor and the boot flared like a bell).
   // ballHalfW = raw max half-width at the ball (zn 0.5-0.7).
   var SHOE_FACTS = {
     "shoe-sneaker": { heelFill: 0.03, breastDrop: 0.05, hRatio: 0.714, wRatio: 0.435, targetH: 0.60, shaftCzn: 0.267, ankleH: 0.15, ballHalfW: 0.218, widthProfile: [[0,0.139],[0.1,0.177],[0.2,0.187],[0.3,0.183],[0.4,0.179],[0.5,0.207],[0.6,0.218],[0.7,0.216],[0.8,0.199],[0.9,0.159],[1,0.02]], soleProfile: [[0,0.118],[0.05,0.138],[0.1,0.149],[0.15,0.153],[0.2,0.153],[0.3,0.153],[0.4,0.167],[0.5,0.192],[0.6,0.215],[0.7,0.216],[0.8,0.199],[0.9,0.159],[1,0.02]],
-      profile: [[0.05,0.177,0.247,0.247],[0.10,0.179,0.252,0.247],[0.15,0.174,0.254,0.245],[0.20,0.167,0.258,0.238],[0.25,0.157,0.263,0.234],[0.30,0.161,0.267,0.232],[0.35,0.169,0.267,0.233],[0.40,0.172,0.270,0.229],[0.45,0.173,0.262,0.227],[0.50,0.182,0.241,0.211],[0.55,0.187,0.242,0.198],[0.60,0.185,0.313,0.126],[0.65,0.174,0.359,0.071],[0.70,0.092,0.370,0.026]] },
+      profile: [[0.05,0.153,0.247,0.247],[0.10,0.154,0.252,0.247],[0.15,0.159,0.254,0.245],[0.20,0.165,0.258,0.238],[0.25,0.158,0.263,0.234],[0.30,0.156,0.267,0.232],[0.35,0.165,0.267,0.233],[0.40,0.169,0.270,0.229],[0.45,0.173,0.262,0.227],[0.50,0.177,0.241,0.211],[0.55,0.186,0.242,0.198],[0.60,0.187,0.313,0.126],[0.65,0.182,0.359,0.071],[0.70,0.124,0.370,0.026]] },
     "shoe-running": { heelFill: 0.06, breastDrop: 0.05, hRatio: 0.502, wRatio: 0.390, targetH: 0.44, shaftCzn: 0.287, ankleH: 0.14, ballHalfW: 0.195, widthProfile: [[0,0.156],[0.1,0.172],[0.2,0.172],[0.3,0.163],[0.4,0.172],[0.5,0.190],[0.6,0.195],[0.7,0.191],[0.8,0.173],[0.9,0.139],[1,0.02]], soleProfile: [[0,0.121],[0.05,0.156],[0.1,0.165],[0.15,0.172],[0.2,0.172],[0.3,0.161],[0.4,0.161],[0.5,0.182],[0.6,0.195],[0.7,0.191],[0.8,0.173],[0.85,0.131],[0.9,0.10],[1,0.02]],
       profile: [[0.05,0.172,0.249,0.249],[0.10,0.172,0.248,0.248],[0.15,0.165,0.258,0.240],[0.20,0.159,0.267,0.230],[0.25,0.162,0.281,0.219],[0.30,0.163,0.287,0.211],[0.35,0.149,0.294,0.205],[0.40,0.151,0.302,0.198],[0.45,0.139,0.305,0.194]] },
     "shoe-boot":    { heelFill: 0.06, breastDrop: 0.05, easeD: 0.012, hRatio: 0.850, wRatio: 0.418, targetH: 0.52, shaftCzn: 0.250, ankleH: 0.15, ballHalfW: 0.209, widthProfile: [[0,0.132],[0.1,0.151],[0.2,0.157],[0.3,0.171],[0.4,0.192],[0.5,0.208],[0.6,0.209],[0.7,0.204],[0.8,0.183],[0.9,0.140],[1,0.02]], soleProfile: [[0,0.054],[0.05,0.102],[0.1,0.115],[0.15,0.120],[0.2,0.120],[0.25,0.120],[0.35,0.150],[0.45,0.191],[0.5,0.203],[0.6,0.209],[0.7,0.204],[0.8,0.183],[0.9,0.139],[1,0.02]],
-      profile: [[0.05,0.192,0.263,0.236],[0.10,0.190,0.259,0.240],[0.15,0.188,0.254,0.244],[0.20,0.181,0.250,0.249],[0.25,0.169,0.250,0.250],[0.30,0.158,0.250,0.250],[0.35,0.146,0.253,0.246],[0.40,0.135,0.263,0.236],[0.45,0.129,0.271,0.229],[0.50,0.129,0.280,0.219],[0.55,0.129,0.281,0.214],[0.60,0.126,0.275,0.208],[0.65,0.139,0.268,0.205],[0.70,0.139,0.264,0.204],[0.75,0.137,0.260,0.206],[0.80,0.136,0.258,0.204]] },
+      profile: [[0.05,0.124,0.263,0.236],[0.10,0.158,0.259,0.240],[0.15,0.160,0.254,0.244],[0.20,0.165,0.250,0.249],[0.25,0.165,0.250,0.250],[0.30,0.161,0.250,0.250],[0.35,0.152,0.253,0.246],[0.40,0.140,0.263,0.236],[0.45,0.131,0.271,0.229],[0.50,0.129,0.280,0.219],[0.55,0.129,0.281,0.214],[0.60,0.127,0.275,0.208],[0.65,0.123,0.268,0.205],[0.70,0.139,0.264,0.204],[0.75,0.138,0.260,0.206],[0.80,0.137,0.258,0.204]] },
     "shoe-oxford":  { heelFill: 0.05, breastDrop: 0.05, soleTuck: 0.02, hRatio: 0.412, wRatio: 0.354, targetH: 0.38, shaftCzn: 0.267, ankleH: 0.13, ballHalfW: 0.177, widthProfile: [[0,0.111],[0.1,0.125],[0.2,0.130],[0.3,0.145],[0.4,0.164],[0.5,0.176],[0.6,0.177],[0.7,0.173],[0.8,0.152],[0.9,0.115],[1,0.02]], soleProfile: [[0,0.088],[0.05,0.111],[0.1,0.121],[0.15,0.125],[0.2,0.126],[0.3,0.135],[0.4,0.154],[0.5,0.172],[0.6,0.177],[0.7,0.173],[0.8,0.152],[0.9,0.115],[1,0.02]],
-      profile: [[0.05,0.155,0.250,0.250],[0.10,0.154,0.250,0.249],[0.15,0.147,0.250,0.249],[0.20,0.136,0.252,0.247],[0.25,0.120,0.259,0.240],[0.30,0.131,0.267,0.233],[0.35,0.101,0.432,0.067]] }
+      profile: [[0.05,0.138,0.250,0.250],[0.10,0.138,0.250,0.249],[0.15,0.132,0.250,0.249],[0.20,0.131,0.252,0.247],[0.25,0.124,0.259,0.240],[0.30,0.112,0.267,0.233],[0.35,0.098,0.432,0.067]] }
   };
 
   // Leg half-width/depth at world height yw (ankle-to-calf blend).
@@ -436,9 +445,29 @@
     var heelW = (1 - smoothstep(0.20, 0.34, zn)) * (1 - ws * smoothstep(0.30, 0.46, zn));
     var heelMix = 1;
     if (heelW > 0) {
-      var hk = clamp((fit.heelHalfW / fit.sx) / Math.max(0.02, soleProfileAt(f, zn)), 1, 1.85);
+      // v22: widen to the SHAFT silhouette width (not just the
+      // human heel cover) and size through the shaping tapers —
+      // the v21 heel block measured 58mm wide under a 67mm shaft,
+      // so it read as a separate narrower block (detached heel).
+      var heelTarget = Math.max(fit.heelHalfW, fit.shaftAnkleHalfW || 0);
+      // Solve hk THROUGH the shaft blend: final sole-max width =
+      // R * H * mix(1, T/(P*H), ws) must equal T (R = tapered sole
+      // profile, P = shaft profile halfW, T = target/sx). Sizing
+      // hk without the blend left the block 8mm narrow at ws~0.26.
+      var T = heelTarget / fit.sx;
+      var R = Math.max(0.02, soleProfileAt(f, zn) * shoeTaperAt(zn));
+      var P = Math.max(0.02, shaftProfileAt(f, yn)[1]);
+      var M = T / R;
+      var hk = ws >= 0.95 ? M : clamp((M - ws * T / P) / Math.max(0.05, 1 - ws), 1, 2.6);
       heelMix = mix(1, hk, heelW);
       x = x * heelMix;
+      // v22: the heel block must share the shaft's medial center
+      // shift — widening around the shoe centerline left the block
+      // offset ~17mm from the shaft center (inset medially,
+      // protruding laterally), which read as a detached block
+      // from the back. Shaft scaling adds shaftCxNorm*ws; add the
+      // remainder here so the block centers on the shaft.
+      x += fit.shaftCxNorm * heelW * (1 - ws);
     }
     // Shaft absolute profile (above the sole only), centered on the
     // ankle joint (medial shift + backward nudge from the fit).
@@ -452,6 +481,13 @@
       var tHD = legHalfDAt(fit, yw) + fit.easeD;
       var kx = clamp((tHW / fit.sx) / prof[1] / heelMix, 0.55, 3.20);
       x = x * mix(1, kx, ws) + fit.shaftCxNorm * ws;
+      // v22 silhouette cap: verts beyond the measured shaft profile
+      // overshot the target width by up to 16mm mid-shaft (profile
+      // is a center-section measure), breaking width continuity
+      // with the heel block. Cap the shaped silhouette at tHW.
+      var capX = (tHW + 0.0015) / fit.sx;
+      var cxS = fit.shaftCxNorm * ws;
+      x = cxS + clamp(x - cxS, -capX, capX);
       var zc = prof[2] - 0.5;
       var kz = clamp((tHD / fit.sz) / prof[3], 0.55, 3.20);
       z = zc + (z - zc) * mix(1, kz, ws) + (fit.shaftZNudge / fit.sz) * ws;
@@ -461,6 +497,16 @@
     // line as a light wedge. Drop heel sole verts toward the ground.
     if (yn < 0.07 && f.breastDrop) {
       yn2 = yn2 - yn2 * (1 - smoothstep(0.16, 0.34, zn)) * smoothstep(0.07, 0.03, yn) * clamp(f.breastDrop * 20, 0, 1);
+    }
+    // v22 breast flatten: the raw arch notch measured 34mm deep
+    // with a near-vertical front wall (sole bottom 4mm at zn 0.25
+    // jumping to 34mm at zn 0.32) — from the side it reads as a
+    // shadow gap separating the heel block from the forefoot.
+    // Cap sole-region height with a smooth ramp peaking ~11mm so
+    // the sole line runs continuous from heel to forefoot.
+    if (yn < 0.20 && f.breastDrop) {
+      var ramp = 0.004 + 0.024 * smoothstep(0.18, 0.38, zn) * (1 - smoothstep(0.44, 0.60, zn));
+      if (yn2 > ramp) yn2 = mix(yn2, ramp, 1 - smoothstep(0.12, 0.20, yn));
     }
     // Heel sole fill: some models (boot) recess the sole center-back
     // (heel breast) — the human sneaker sole heel showed through the
@@ -534,8 +580,15 @@
     var ax = px, ay = py, bx = facts.cuffX, by = facts.cuffT - 0.5;
     var abx = bx - ax, aby = by - ay;
     var abLen2 = abx * abx + aby * aby;
-    var u = clamp(((lx - ax) * abx + (byv - ay) * aby) / abLen2, 0, 1);
+    var projRaw = ((lx - ax) * abx + (byv - ay) * aby) / abLen2;
+    var u = clamp(projRaw, 0, 1);
     var dist = Math.hypot(lx - (ax + abx * u), byv - (ay + aby * u)) + Math.abs(bz) * 0.30;
+    // True 3D distance to the axis SEGMENT: sleeve tube verts sit
+    // within the tube radius (~0.075) of the segment; coat hem
+    // verts project past the cuff in 2D but are >=0.13 away in 3D
+    // (below the segment end). The 2D dist + |z|*0.3 approximation
+    // could not separate coat rim from coat hem.
+    var dist3 = Math.hypot(lx - (ax + abx * u), byv - (ay + aby * u), bz);
     var tGate = 1 - smoothstep(0.80, 0.90, t);
     var w = smoothstep(0.24, 0.12, dist) * tGate * smoothstep(px + 0.01, px + 0.07, lx);
     // Tube weight is forearm-only (u>0.4, t<0.55): looser gates
@@ -548,7 +601,30 @@
     // dist 0.05..0.13 still bent less than the outer tube.
     var wTube = smoothstep(0.16, 0.06, dist) * tGate * smoothstep(0.15, 0.45, u)
       * (1 - smoothstep(0.50, 0.60, t)) * smoothstep(0.10, -0.50, inwardN || 0);
-    return { w: w + (1 - w) * wTube, u: u, dist: dist };
+    // v22 cuff-band boost: the cuff ring must carry FULL bend weight
+    // or the solved stretch/rotation never reaches it. The coat's
+    // cuff sits barely past the armhole gate (cuffX 0.233 vs gate
+    // 0.202..0.262), so its cuff verts carried w~0.4: the cuff tube
+    // stayed rotated inward of the arm axis, the forearm exited the
+    // tube side, and the sleeve read elbow-length on device while
+    // the idealized cuffWorldAt test passed. Verts in the last
+    // third of the sleeve near the axis line (distR gate keeps
+    // hem/torso verts out — they project past the cuff but sit far
+    // from the axis line) now bend fully. wCuff is returned so the
+    // renderer can floor the SMOOTHED weight at the boost: 20
+    // diffusion passes otherwise averaged the coat's 17 rim verts
+    // back down to w 0.29 (rim 18cm off the arm axis).
+    // Hem guard: coat hem verts also project past the cuff
+    // (proj 1.19-1.26, distR ~0.08) — the proj cap and the
+    // t-window (sleeve verts sit at/above cuffT-0.06; hem verts
+    // below) keep the boost off the hem, or the hem would swing
+    // with the sleeve bend.
+    var wCuff = smoothstep(0.70, 0.90, projRaw)
+      * (1 - smoothstep(1.14, 1.22, projRaw))
+      * smoothstep(0.115, 0.085, dist3)
+      * smoothstep(facts.cuffT - 0.14, facts.cuffT - 0.08, t)
+      * tGate;
+    return { w: Math.max(w + (1 - w) * wTube, wCuff), u: u, dist: dist, wCuff: wCuff };
   }
 
   // v20 yoke factor (pure): 1 on the shoulder/chest yoke band
@@ -606,7 +682,10 @@
     // pull-in amt (0.055), wider band, lateral shrink toward the
     // body axis, deltoid drop at full amt. Neck (|x| small, high
     // y) and arms below the deltoid band are untouched.
-    var bandY = smoothstep(A.chestY - 0.30, A.chestY - 0.10, y)
+    // v22: band reaches 12cm lower (was chestY-0.30) — at 123kg a
+    // black t-shirt speck poked through the ski side seam at hip
+    // height, where the old band had already faded out.
+    var bandY = smoothstep(A.chestY - 0.42, A.chestY - 0.20, y)
       * (1 - smoothstep(A.shoulderY - 0.01, A.shoulderY + 0.03, y));
     var front = smoothstep(A.chestZc - 0.04, A.chestZc + 0.05, z);
     var dz = amt * bandY * front;
@@ -616,24 +695,40 @@
     // Lateral shrink: torso + deltoid verts pull toward the axis.
     var torsoGate = (1 - smoothstep(A.shoulderHalfW * 1.05, A.shoulderHalfW * 1.30, Math.abs(x)));
     var lat = bandY * torsoGate;
-    var nx = x * (1 - 0.14 * lat) - Math.sign(x) * amt * 0.35 * delt;
+    var nx = x * (1 - 0.16 * lat) - Math.sign(x) * amt * 0.35 * delt;
     return [nx, y - amt * 1.0 * delt, z - dz];
   }
 
   // v21 leg tuck (morphed human space): while shoes are worn, the
   // trouser leg bottom pulls toward the leg axis so it enters the
-  // boot shaft cleanly instead of poking over the shaft rim. Band
-  // fades out above the calf; the foot itself is untouched (the
-  // shoe envelops it).
-  function legTuck(x, y, z, p, amt) {
+  // boot shaft cleanly instead of poking over the shaft rim.
+  // v22 ellipsoid tuck: the flat 20% shrink left the trouser back
+  // surface 14mm OUTSIDE the shaft back plane at ankle height
+  // (ellipsoid radius 1.77 measured) — the trouser wrapped over
+  // the shaft and black shaft fragments poked through at the back
+  // ankle. Now any leg-surface vert inside the shaft band is
+  // pulled to ellipsoid radius 0.90 of the shaft (tHW/tHD from
+  // the same leg profile the shaft is built from), full below
+  // the shaft top + 15mm, releasing by +110mm so the trouser
+  // drapes naturally above the rim. Forefoot verts are excluded
+  // (the shoe envelops the foot; toes must not distort).
+  function legTuck(x, y, z, p, amt, topY) {
     if (!amt || Math.abs(x) < 0.04) return [x, y, z];
     var A = p.anchors;
-    var band = smoothstep(0.02, 0.10, y) * (1 - smoothstep(0.30, 0.44, y));
+    var top = (topY != null ? topY : 0.52 * (A.footLen + 0.026));
+    var band = smoothstep(-0.01, 0.02, y) * (1 - smoothstep(top + 0.015, top + 0.11, y));
     if (band <= 0) return [x, y, z];
     var side = x < 0 ? -1 : 1;
-    var ax = side * A.ankleX, az = A.ankleZ;
-    var k = 1 - 0.20 * amt * band;
-    return [ax + (x - ax) * k, y, az + (z - az) * k];
+    var cx = side * A.ankleX, cz = A.ankleZ;
+    var dx = x - cx, dz = z - cz;
+    if (Math.hypot(dx, dz) > 0.16) return [x, y, z];
+    if (dz > 0.09 && y < 0.10) return [x, y, z];
+    var tHW = Math.min(mix(A.ankleW / 2, A.calfW / 2, smoothstep(A.ankleY, A.calfY, y)) + 0.004, A.calfW / 2 + 0.006);
+    var tHD = mix(A.ankleD / 2, A.calfD / 2, smoothstep(A.ankleY, A.calfY, y)) + 0.010;
+    var er = Math.hypot(dx / tHW, dz / tHD);
+    var target = 0.90;
+    var k = er <= target ? 1 - 0.06 * amt * band : mix(1, target / er, amt * band);
+    return [cx + dx * k, y, cz + dz * k];
   }
 
   function yokeFactor(x, t) {
