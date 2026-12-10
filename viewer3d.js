@@ -97,7 +97,6 @@
   var rafId = 0, interacted = false;
   var pendingProduct = null, pendingColor = null, loadToken = 0, repushPending = false;
   var lc = { rendererAlive: false, modelLoaded: false, visible: false, contextLost: false, wantVisible: false, productId: null };
-  var tryOnActive = false; // try-on viewer owns the shared canvas/renderer
   var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // Orbit state (custom controls: drag rotate w/ inertia, wheel + pinch zoom)
@@ -475,7 +474,6 @@
     if (canvas.dataset.bound) return;
     canvas.dataset.bound = "1";
     canvas.addEventListener("pointerdown", function (e) {
-      if (tryOnActive) return; // try-on viewer drives the shared canvas now
       canvas.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 2) {
@@ -486,7 +484,6 @@
       thetaVel = 0; phiVel = 0;
     });
     canvas.addEventListener("pointermove", function (e) {
-      if (tryOnActive) return;
       if (!pointers.has(e.pointerId)) return;
       var prev = pointers.get(e.pointerId);
       var dx = e.clientX - prev.x, dy = e.clientY - prev.y;
@@ -506,7 +503,6 @@
     canvas.addEventListener("pointerup", release);
     canvas.addEventListener("pointercancel", release);
     canvas.addEventListener("wheel", function (e) {
-      if (tryOnActive) return;
       e.preventDefault();
       interacted = true; lastInteract = performance.now();
       dist *= e.deltaY > 0 ? 1.09 : 0.92;
@@ -669,9 +665,8 @@
 
   window.addEventListener("resize", function () { if (lc.visible) resize(); });
   window.RoeiaViewer = { show: show, setColor: setColor, hide: hide };
-  // Shared with the try-on viewer (tryon3d.js) so garments on the body use
-  // the exact same v15 color pipeline (CPU YIQ matrix + plain shader
-  // multiply) as the product viewer — one pipeline, identical colors.
+  // The v15 color pipeline (CPU YIQ matrix + plain shader multiply),
+  // exposed for the color test suite.
   window.RoeiaViewer._ensureThree = ensureThree;
   window.RoeiaViewer._color = {
     computeRecolor: computeRecolor,
@@ -680,10 +675,7 @@
     measureNativeHSV: measureNativeHSV,
     modelKeyOf: modelKeyOf
   };
-  // ONE WebGLRenderer for the whole modal: the try-on viewer renders its
-  // own scene through this renderer (the canvas node moves between the
-  // two wraps), so the page never holds two GL contexts. ensure()
-  // creates the renderer if the product viewer has not yet.
+  // ensure() creates the single modal renderer if it does not exist yet.
   async function ensureRenderer() {
     if (!els()) return null;
     var ok = await ensureThree();
@@ -699,10 +691,7 @@
   }
   window.RoeiaViewer._shared = {
     ensure: ensureRenderer,
-    setTryOnActive: function (v) { tryOnActive = !!v; },
-    // The product scene's PMREM environment, shared with the try-on
-    // scene (same renderer/context): generating a second PMREM is
-    // wasteful and crashes software GL stacks.
+    // The product scene's PMREM environment.
     getEnvironment: function () { return scene ? scene.environment : null; }
   };
   // app.js may have queued a show() before this module finished loading.
