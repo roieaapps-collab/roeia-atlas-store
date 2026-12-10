@@ -30,6 +30,8 @@
   var THREE = null, GLTFLoader = null, RoomEnvironment = null;
   var renderer = null, scene = null, camera = null;
   var humanMesh = null, basePositions = null, humanLoaded = false;
+  // v25 wrap binding: body surface (reference morph) + regions.
+  var humanIndex = null, vertRegions = null, refSurface = null, refParams = null, morphChecks = null;
   var garmentCache = {}; // modelKey -> { modelKey, parts:[{key,group,materials,bendParts}] }
   var worn = {};         // section -> { product, color, entry, anim } | null
   // v19 ghost fix: replaced pieces live in `returning` until their
@@ -400,10 +402,12 @@
       // worst edge stretch from 12x to <1.75x. Weights are
       // body-independent (base space), so this runs once.
       var wSmooth = null;
+      var partAdjacency = null;
       var bfacts = L.GARMENT_FACTS[modelKey];
       if (bfacts && mesh.geometry.index) {
         var idx = mesh.geometry.index.array;
         var adj = [];
+        partAdjacency = adj;
         for (var ai = 0; ai < pos.count; ai++) adj.push([]);
         for (var ti = 0; ti < idx.length; ti += 3) {
           var ta = idx[ti], tb = idx[ti + 1], tc = idx[ti + 2];
@@ -549,122 +553,279 @@
           for (var mj3 = 0; mj3 < list.length; mj3++) wSmooth[list[mj3]] = mean;
         });
       }
-      return { mesh: mesh, base: base, localInv: null, origN: origN, bendW: new Float32Array(pos.count), hoodW: new Float32Array(pos.count), wSmooth: wSmooth };
+      return { mesh: mesh, base: base, localInv: null, origN: origN, bendW: new Float32Array(pos.count), hoodW: new Float32Array(pos.count), wSmooth: wSmooth, adjacency: partAdjacency, binds: null, boundCache: null, worldToLocal: null };
     });
     return { group: group, materials: materials, bendParts: bendParts };
   }
 
-  // Rotate jacket sleeve vertices around the shoulder pivot so cuffs track
-  // the arm axis. Works in garment-normalized space (H=1, centered).
-  // v18: cuffs taper to the wrist (cuffTaper along the sleeve axis) and
-  // the hood folds down behind the neck when a cap is worn (hoodAmt).
-  function applySleeveBend(g, facts, theta, hoodAmt, fArm, liftN, zPushN, stretchDyn, jt, p) {
-    if (!g.bendParts) return;
-    liftN = liftN || 0; zPushN = zPushN || 0;
-    g.bendParts.forEach(function (part) {
-      var pos = part.mesh.geometry.attributes.position;
-      if (!part.localInv) {
-        g.group.updateMatrixWorld(true);
-        var m = new THREE.Matrix4().copy(g.group.matrixWorld).invert().multiply(part.mesh.matrixWorld);
-        part.localInv = new THREE.Matrix4().copy(m).invert();
+  /* ---------------- v25 wrap binding (renderer side) ----------------
+     Clothing + caps are skinned to the body surface: bound once at
+     load (reference worn pose on the reference body), then driven
+     every frame by L.boundPosition through the live morph. The old
+     sleeve-bend math runs ONLY here, at bind time, to establish
+     sleeve<->arm correspondence. Shoes keep their absolute-profile
+     shaping (already body-derived); bags keep anchor transforms. */
+
+  function buildAdjacencyFallback(part) {
+    if (part.adjacency) return part.adjacency;
+    var pos = part.mesh.geometry.attributes.position;
+    var adj = [];
+    for (var ai = 0; ai < pos.count; ai++) adj.push([]);
+    var idx = part.mesh.geometry.index ? part.mesh.geometry.index.array : null;
+    if (idx) {
+      for (var ti = 0; ti < idx.length; ti += 3) {
+        var ta = idx[ti], tb = idx[ti + 1], tc = idx[ti + 2];
+        adj[ta].push(tb, tc); adj[tb].push(ta, tc); adj[tc].push(ta, tb);
       }
-      var v = new THREE.Vector3();
-      for (var i = 0; i < pos.count; i++) {
-        var bxv = part.base[i * 3], byv = part.base[i * 3 + 1], bz = part.base[i * 3 + 2];
-        // v23: bend weight from the pure helper — relative gates
-        // (proj + dist3 + cuffT-anchored t-window) give the whole
-        // tube full weight on every jacket (v22's absolute gates
-        // left the coat's mid-sleeve at w≈0). inwardN from
-        // original normals.
-        var inwardN = part.origN ? part.origN[i * 3] * Math.sign(bxv || 1) : 0;
-        var bwRes = L.sleeveBendWeight(bxv, byv, bz, inwardN, facts, part.origN ? part.origN[i * 3 + 2] : 0);
-        var u = bwRes.u;
-        // Slight overdrive: smoothed wall weights settle ~0.85,
-        // leaving rotation/z-centering 15% short and the arm
-        // poking out of the tube's medial-back quadrant. The
-        // weight field is already gradient-limited, so a 25%
-        // overdrive keeps transitions smooth (v23: parka wall
-        // verts smoothed to 0.83 and under-bent).
-        var w = Math.min(1, (part.wSmooth ? part.wSmooth[i] : bwRes.w) * 1.25);
-        var x = bxv, y = byv, zz = bz;
+    }
+    // weld links + groups by rounded position (smoothing + shared
+    // bind records so UV seams cannot zigzag)
+    var seen = {};
+    var weldGroups = [];
+    for (var wi = 0; wi < pos.count; wi++) {
+      var k = Math.round(part.base[wi * 3] * 1000) + "," + Math.round(part.base[wi * 3 + 1] * 1000) + "," + Math.round(part.base[wi * 3 + 2] * 1000);
+      if (seen[k] != null) {
+        adj[wi].push(seen[k]); adj[seen[k]].push(wi);
+        if (!part._weldMap) part._weldMap = {};
+        if (!part._weldMap[k]) { part._weldMap[k] = [seen[k]]; weldGroups.push(part._weldMap[k]); }
+        part._weldMap[k].push(wi);
+      }
+      else seen[k] = wi;
+    }
+    part.weldGroups = weldGroups;
+    part.adjacency = adj;
+    return adj;
+  }
+
+  // Reference worn world positions for one part (bind-time only):
+  // fitted transform at REF params + the old sleeve bend so sleeves
+  // correspond to arms before closest-point binding.
+  function refPlacement(g, part) {
+    var facts = L.GARMENT_FACTS[g.modelKey];
+    var T = L.garmentTransforms(refParams, { hooded: !!(facts && facts.hoodBaseT), hoodDown: false });
+    var jt = T[g.key];
+    var out = new Float32Array(part.base.length);
+    var theta = 0, stretch = 1, liftN = 0;
+    if (facts) {
+      theta = L.sleeveBendAngle(refParams, facts, jt);
+      stretch = L.sleeveStretchFor(refParams, facts, jt);
+    }
+    function refPointAt(bx, by, bz, vi) {
+      var x = bx, y = by, z = bz;
+      if (facts) {
+        var inwardN = part.origN ? part.origN[vi * 3] * Math.sign(part.base[vi * 3] || 1) : 0;
+        var bwRes = L.sleeveBendWeight(part.base[vi * 3], part.base[vi * 3 + 1], part.base[vi * 3 + 2], inwardN, facts, part.origN ? part.origN[vi * 3 + 2] : 0);
+        var w = Math.min(1, (part.wSmooth ? part.wSmooth[vi] : bwRes.w) * 1.25);
         if (w > 0) {
-          // v23: bend math lives in the pure helper (radial taper,
-          // z-centering onto the arm-axis z, arc rotation) so the
-          // logic tests assert the exact transform rendered here.
-          var stretch = (stretchDyn != null ? stretchDyn : facts.sleeveStretch) || 1;
-          var zTargetN = null, xShiftN = 0, tapFloorN = 0;
-          if (jt && p) {
-            var aw = L.axisWorldAt(p, facts, jt, theta, stretch, u);
-            zTargetN = (L.armAxisZAt(aw[1], p) - jt.position[2]) / jt.scale[2];
-            xShiftN = (L.armAxisXAt(aw[1], p) - aw[0]) / jt.scale[0];
-            // v23: taper floor so tube world x-radius >= arm + 14mm
-            if (facts.tubeRx) tapFloorN = Math.min(1.12, (0.052 * (fArm || 1) + 0.042) / (facts.tubeRx * jt.scale[0]));
+          var aw = L.axisWorldAt(refParams, facts, jt, theta, stretch, bwRes.u);
+          var zT = (L.armAxisZAt(aw[1], refParams) - jt.position[2]) / jt.scale[2];
+          var xS = (L.armAxisXAt(aw[1], refParams) - aw[0]) / jt.scale[0];
+          var tapF = facts.tubeRx ? Math.min(1.12, (0.052 * refParams.fArm + 0.042) / (facts.tubeRx * jt.scale[0])) : 0;
+          var bp = L.bendSleevePoint(bx, by, bz, w, bwRes.u, theta, stretch, facts, refParams.fArm, zT, xS, tapF);
+          x = bp[0]; y = bp[1]; z = bp[2];
+        }
+      }
+      var rotY = jt.rotationY || 0, rotX = jt.rotationX || 0;
+      var sx = x * jt.scale[0], sy = y * jt.scale[1], sz = z * jt.scale[2];
+      var cy = Math.cos(rotY), syaw = Math.sin(rotY);
+      var rx2 = sx * cy + sz * syaw, rz2 = -sx * syaw + sz * cy;
+      var cxr = Math.cos(rotX), sxr = Math.sin(rotX);
+      var ry2 = sy * cxr - rz2 * sxr, rz3 = sy * sxr + rz2 * cxr;
+      return [rx2 + jt.position[0], ry2 + jt.position[1], rz3 + jt.position[2]];
+    }
+    part._refPointAt = refPointAt;
+    for (var i = 0; i < part.base.length; i += 3) {
+      var rp = refPointAt(part.base[i], part.base[i + 1], part.base[i + 2], i / 3);
+      out[i] = rp[0]; out[i + 1] = rp[1]; out[i + 2] = rp[2];
+    }
+    return out;
+  }
+
+  function bindEntry(entry) {
+    if (entry.bound) return;
+    var bindT0 = (typeof performance !== "undefined" ? performance.now() : 0);
+    var facts = L.GARMENT_FACTS[entry.modelKey];
+    var isCap = !!L.CAP_FACTS[entry.modelKey];
+    if (!facts && !isCap) { entry.bound = true; return; }
+    entry.parts.forEach(function (g) {
+      g.modelKey = entry.modelKey;
+      (g.bendParts || []).forEach(function (part) {
+        var refPos = refPlacement(g, part);
+        part.refPos = refPos;
+        // Authored normals transported to REF world (numeric
+        // Jacobian through the reference placement).
+        if (part.origN && part._refPointAt) {
+          var rn = new Float32Array(part.base.length);
+          for (var ni = 0; ni < part.base.length; ni += 3) {
+            var p0 = [refPos[ni], refPos[ni + 1], refPos[ni + 2]];
+            var p1 = part._refPointAt(part.base[ni] + part.origN[ni] * 0.01, part.base[ni + 1] + part.origN[ni + 1] * 0.01, part.base[ni + 2] + part.origN[ni + 2] * 0.01, ni / 3);
+            var dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
+            var dl = Math.hypot(dx, dy, dz) || 1;
+            rn[ni] = dx / dl; rn[ni + 1] = dy / dl; rn[ni + 2] = dz / dl;
           }
-          var bp = L.bendSleevePoint(bxv, byv, bz, w, u, theta, stretch, facts, fArm, zTargetN, xShiftN, tapFloorN);
-          x = bp[0]; y = bp[1]; zz = bp[2];
+          part.refN = rn;
         }
-        // v23: tame long-coat hem fins at hip height.
-        var ht = L.hemTame(x, y, zz, facts);
-        x = ht[0]; y = ht[1]; zz = ht[2];
-        // v18 hood fold-down (weight excludes sleeves/outer shoulders).
-        var hw = 0;
-        if (facts.hoodBaseT && hoodAmt > 0) {
-          var hd = L.hoodDownPoint(x, y, zz, facts, hoodAmt);
-          x = hd[0]; y = hd[1]; zz = hd[2]; hw = hd[3];
+        var hoodW = new Float32Array(part.base.length / 3);
+        if (facts && facts.hoodBaseT) {
+          for (var hi = 0; hi < hoodW.length; hi++) {
+            hoodW[hi] = L.hoodWeight(part.base[hi * 3], part.base[hi * 3 + 1] + 0.5, facts);
+          }
         }
-        // v20 shoulder clearance shaping: raise the shoulder slope
-        // over the human chest/shoulder volume (the v19 "black
-        // yoke" was the base t-shirt bursting through the slope).
-        if (liftN > 0 || zPushN > 0) {
-          var ss2 = L.shoulderShape(x, y, zz, facts, liftN, zPushN);
-          x = ss2[0]; y = ss2[1]; zz = ss2[2];
+        var easeMin = L.WRAP_EASE[entry.modelKey] || 0.012;
+        var easeMax = isCap ? 0.11 : L.WRAP_EASE_MAX;
+        part.binds = L.bindGarment(refPos, refSurface, {
+          easeMin: easeMin, easeMax: easeMax, hoodW: hoodW,
+          adjacency: buildAdjacencyFallback(part),
+          weldGroups: part.weldGroups || null,
+          refParams: refParams, morphChecks: morphChecks,
+          regionFor: function (vi, x, y, z) {
+            if (isCap) return ["head"];
+            var bx = part.base[vi * 3], by = part.base[vi * 3 + 1], bz = part.base[vi * 3 + 2];
+            if (hoodW[vi] > 0.04) return ["head", "torso"];
+            var side = bx < 0 ? "L" : "R";
+            var inwardN = part.origN ? part.origN[vi * 3] * Math.sign(bx || 1) : 0;
+            var bw = L.sleeveBendWeight(bx, by, bz, inwardN, facts, part.origN ? part.origN[vi * 3 + 2] : 0);
+            if (bw.w > 0.30) return ["arm" + side];
+            if (by + 0.5 > 0.60 && Math.abs(bx) > facts.shoulderHalf * 0.72) return ["torso", "arm" + side];
+            if (by + 0.5 < 0.32) return ["torso"]; // hem binds hip/torso: hangs over thighs, never flares to legs
+            return ["torso"];
+          }
+        });
+        part.boundCache = null;
+        // world->mesh-local with the group at identity
+        g.group.position.set(0, 0, 0); g.group.scale.set(1, 1, 1); g.group.rotation.set(0, 0, 0);
+        g.group.updateMatrixWorld(true);
+        part.worldToLocal = new THREE.Matrix4().copy(part.mesh.matrixWorld).invert();
+      });
+    });
+    entry.bound = true;
+    entry.bindMs = Math.round((typeof performance !== "undefined" ? performance.now() : 0) - bindT0);
+    if (typeof console !== "undefined") console.log("[bind]", entry.modelKey, entry.bindMs + "ms");
+  }
+
+  // Bound world positions for a part under current params.
+  function boundPositionsFor(part, easeExtra, hoodAmt) {
+    var p = state.params;
+    var key = [p.heightCm, p.weightKg, p.chestEst, p.waistEst, Math.round(easeExtra * 500), Math.round(hoodAmt * 100)].join("|");
+    if (part.boundCache && part.boundCache.key === key) return part.boundCache.pos;
+    var hp = humanMesh.geometry.attributes.position.array;
+    var out = new Float32Array(part.base.length);
+    var nout = part.refN ? new Float32Array(part.base.length) : null;
+    var cen = [0, 0, 0];
+    for (var i = 0; i < part.binds.length; i++) {
+      var bd = part.binds[i];
+      if (!bd) { // unbound fallback: reference placement (never origin)
+        if (part.refPos) { out[i * 3] = part.refPos[i * 3]; out[i * 3 + 1] = part.refPos[i * 3 + 1]; out[i * 3 + 2] = part.refPos[i * 3 + 2]; }
+        continue;
+      }
+      bd.skin = null; // skin weights follow current anchors
+      var bp = L.boundPosition(bd, refSurface, hp, p, easeExtra);
+      if (nout) {
+        var bn = L.boundNormal(bd, refSurface, hp, p, [part.refN[i * 3], part.refN[i * 3 + 1], part.refN[i * 3 + 2]]);
+        if (bn) { nout[i * 3] = bn[0]; nout[i * 3 + 1] = bn[1]; nout[i * 3 + 2] = bn[2]; }
+      }
+      if (bd.hoodW > 0.001 && hoodAmt > 0) {
+        bp = L.hoodDownWorld(bp[0], bp[1], bp[2], p, hoodAmt, bd.hoodW);
+        if (nout) {
+          var th = -1.85 * Math.min(1, hoodAmt) * Math.min(1, bd.hoodW);
+          var cth = Math.cos(th), sth = Math.sin(th);
+          var ny0 = nout[i * 3 + 1], nz0 = nout[i * 3 + 2];
+          nout[i * 3 + 1] = ny0 * cth - nz0 * sth;
+          nout[i * 3 + 2] = ny0 * sth + nz0 * cth;
         }
-        v.set(x, y, zz).applyMatrix4(part.localInv);
+      }
+      out[i * 3] = bp[0]; out[i * 3 + 1] = bp[1]; out[i * 3 + 2] = bp[2];
+      cen[0] += bp[0]; cen[1] += bp[1]; cen[2] += bp[2];
+    }
+    var cn = Math.max(1, part.binds.length);
+    part.boundCache = { key: key, pos: out, nrm: nout, centroid: [cen[0] / cn, cen[1] / cn, cen[2] / cn] };
+    return out;
+  }
+
+  // Place a bound part (clothing/caps): group at identity, vertices
+  // in world space. Fly-on interpolates slot->bound per vertex with
+  // the ease ramping +50mm -> 0 so the garment visibly wraps.
+  function placeBoundPart(g, section, anim, now) {
+    var t = fittedFor(g.key);
+    if (!t) { g.group.visible = false; return; }
+    g.group.visible = true;
+    g.group.position.set(0, 0, 0); g.group.scale.set(1, 1, 1); g.group.rotation.set(0, 0, 0);
+    var hoodAmt = (section === "clothing" && worn.clothing) ? (worn.clothing.hoodAmt || 0) : 0;
+    var e = 1, easeExtra = 0, arc = 0, rotZ = 0;
+    var slot = null, slotPosArr = null;
+    if (anim) {
+      var k = Math.min(1, (now - anim.t0) / anim.dur);
+      e = easeOutCubic(k);
+      easeExtra = (anim.dir === "in" ? (1 - e) : e) * 0.05;
+      arc = Math.sin(e * Math.PI);
+      slot = L.slotAnchor(section, state.params);
+      rotZ = arc * 0.10 * (slot.position[0] < 0 ? 1 : -1) * (anim.dir === "in" ? 1 : -1);
+      if (k >= 1 && anim.dir === "out") g.group.visible = false;
+    }
+    (g.bendParts || []).forEach(function (part) {
+      if (!part.binds) return;
+      var bound = boundPositionsFor(part, easeExtra, hoodAmt);
+      var writeKey = part.boundCache.key + "|" + (anim ? Math.round(e * 200) + anim.dir : "rest");
+      if (part.lastWriteKey === writeKey) return;
+      part.lastWriteKey = writeKey;
+      var pos = part.mesh.geometry.attributes.position;
+      var v = new THREE.Vector3();
+      var cen = part.boundCache.centroid;
+      for (var i = 0; i < pos.count; i++) {
+        var bx = bound[i * 3], by = bound[i * 3 + 1], bz = bound[i * 3 + 2];
+        var px = bx, py = by, pz = bz;
+        if (anim && slot) {
+          // slot world position of this vertex (normalized base
+          // through the slot transform, fitted scale * scaleMul)
+          var sScale = [t.scale[0] * slot.scaleMul, t.scale[1] * slot.scaleMul, t.scale[2] * slot.scaleMul];
+          var lx = part.base[i * 3] * sScale[0], ly = part.base[i * 3 + 1] * sScale[1], lz = part.base[i * 3 + 2] * sScale[2];
+          var cy2 = Math.cos(slot.rotationY), sy2 = Math.sin(slot.rotationY);
+          var sxp = lx * cy2 + lz * sy2 + slot.position[0];
+          var syp = ly + slot.position[1];
+          var szp = -lx * sy2 + lz * cy2 + slot.position[2];
+          var from = anim.dir === "in" ? [sxp, syp, szp] : [bx, by, bz];
+          var to = anim.dir === "in" ? [bx, by, bz] : [sxp, syp, szp];
+          px = from[0] + (to[0] - from[0]) * e;
+          py = from[1] + (to[1] - from[1]) * e + arc * (anim.dir === "in" ? 0.14 : 0.10);
+          pz = from[2] + (to[2] - from[2]) * e;
+          if (anim.dir === "in" && e > 0.82) {
+            var settle = Math.sin(Math.min(1, (e - 0.82) / 0.18) * Math.PI) * 0.025;
+            px = cen[0] + (px - cen[0]) * (1 + settle);
+            py = cen[1] + (py - cen[1]) * (1 + settle);
+            pz = cen[2] + (pz - cen[2]) * (1 + settle);
+          }
+          if (rotZ) {
+            var cz2 = Math.cos(rotZ), sz2 = Math.sin(rotZ);
+            var dxr = px - cen[0], dyr = py - cen[1];
+            px = cen[0] + dxr * cz2 - dyr * sz2;
+            py = cen[1] + dxr * sz2 + dyr * cz2;
+          }
+        }
+        v.set(px, py, pz).applyMatrix4(part.worldToLocal);
         pos.setXYZ(i, v.x, v.y, v.z);
-        if (part.bendW) part.bendW[i] = w;
-        if (part.hoodW) part.hoodW[i] = hw;
       }
       pos.needsUpdate = true;
-      part.mesh.geometry.computeVertexNormals();
-      // v20 normals: bent-sleeve normals = the model's ORIGINAL
-      // normals rigidly rotated by theta*w (L.rotateNormalZ). v19
-      // blended recomputed normals from the bent geometry; in the
-      // bend transition zone the triangles shear between bent sleeve
-      // and unbent torso verts, tilting yoke normals down — the
-      // whole chest band shaded near-black on every jacket (ski,
-      // parka, puffer) while the product view showed slate/body
-      // color. Rigid rotation cannot shear. Hood-fold verts keep
-      // the recomputed blend (the fold is a real shape change).
-      if (part.origN) {
-        if (!part.origNLocal) {
-          var nm2 = new THREE.Matrix3().getNormalMatrix(part.localInv);
-          part.origNLocal = new Float32Array(part.origN.length);
-          var nv2 = new THREE.Vector3();
-          for (var q = 0; q < part.origN.length; q += 3) {
-            nv2.set(part.origN[q], part.origN[q + 1], part.origN[q + 2]).applyMatrix3(nm2).normalize();
-            part.origNLocal[q] = nv2.x; part.origNLocal[q + 1] = nv2.y; part.origNLocal[q + 2] = nv2.z;
-          }
-        }
+      // Authored normals transported through the bind frames
+      // (recomputed per-shell normals shade as dark zigzag seams
+      // on these multi-shell garment meshes).
+      var bnArr = part.boundCache.nrm;
+      if (bnArr) {
         var nrm = part.mesh.geometry.attributes.normal;
-        for (var r = 0; r < nrm.count; r++) {
-          var bw = part.bendW ? part.bendW[r] : 0;
-          var rn = L.rotateNormalZ(part.origNLocal[r * 3], part.origNLocal[r * 3 + 1], part.origNLocal[r * 3 + 2], theta * bw);
-          // Hood verts (bendW carries max(w, hoodW)): where the hood
-          // fold dominates, blend toward the recomputed normal.
-          var hwPart = part.hoodW ? part.hoodW[r] : 0;
-          if (hwPart > 0.001) {
-            var hb = Math.min(1, hwPart);
-            rn = [
-              rn[0] + (nrm.getX(r) - rn[0]) * hb,
-              rn[1] + (nrm.getY(r) - rn[1]) * hb,
-              rn[2] + (nrm.getZ(r) - rn[2]) * hb
-            ];
-            var il = 1 / Math.max(1e-6, Math.hypot(rn[0], rn[1], rn[2]));
-            rn = [rn[0] * il, rn[1] * il, rn[2] * il];
+        var nm = new THREE.Matrix3().getNormalMatrix(part.worldToLocal);
+        var nv = new THREE.Vector3();
+        for (var ni2 = 0; ni2 < pos.count; ni2++) {
+          var nx2 = bnArr[ni2 * 3], ny2 = bnArr[ni2 * 3 + 1], nz2 = bnArr[ni2 * 3 + 2];
+          if (rotZ) {
+            var cz3 = Math.cos(rotZ), sz3 = Math.sin(rotZ);
+            var tx = nx2 * cz3 - ny2 * sz3;
+            ny2 = nx2 * sz3 + ny2 * cz3; nx2 = tx;
           }
-          nrm.setXYZ(r, rn[0], rn[1], rn[2]);
+          nv.set(nx2, ny2, nz2).applyMatrix3(nm).normalize();
+          nrm.setXYZ(ni2, nv.x, nv.y, nv.z);
         }
         nrm.needsUpdate = true;
+      } else {
+        part.mesh.geometry.computeVertexNormals();
       }
       part.mesh.geometry.computeBoundingSphere();
     });
@@ -705,6 +866,36 @@
     humanMesh = new THREE.Mesh(geo, mat);
     humanMesh.castShadow = true;
     basePositions = Float32Array.from(geo.attributes.position.array);
+    // v25: body surface for wrap binding. Regions classified in
+    // base space; the binding surface is built on the REFERENCE
+    // morph (175/78) so binds are size-independent.
+    humanIndex = srcGeo.index ? Array.from(srcGeo.index.array) : null;
+    vertRegions = [];
+    for (var ri = 0; ri < basePositions.length; ri += 3) {
+      vertRegions.push(L.classifyBodyVertex(basePositions[ri], basePositions[ri + 1], basePositions[ri + 2]));
+    }
+    refParams = L.computeBodyParams(L.REF_MEAS);
+    // Morph-check surfaces for multi-morph bind repair (clearance
+    // must hold at size extremes, not only at REF).
+    // 175/120 added 2026-12-10: parka (-64mm torso) and biker
+    // (-24.6mm armL) dipped at exactly 120kg between the 112 and
+    // 123 checks — clearance is not monotone in weight, so the
+    // repair set must sample the dip directly.
+    morphChecks = [[175, 123], [175, 120], [175, 112], [175, 100], [198, 95], [158, 55]].map(function (hw) {
+      var cp = L.computeBodyParams({ heightCm: hw[0], weightKg: hw[1] });
+      var cpos = new Float32Array(basePositions.length);
+      for (var ci = 0; ci < basePositions.length; ci += 3) {
+        var cv = L.morphVertex(basePositions[ci], basePositions[ci + 1], basePositions[ci + 2], cp);
+        cpos[ci] = cv[0]; cpos[ci + 1] = cv[1]; cpos[ci + 2] = cv[2];
+      }
+      return { p: cp, positions: cpos, surface: L.buildBodySurface(cpos, humanIndex, vertRegions) };
+    });
+    var refPos = new Float32Array(basePositions.length);
+    for (var rj = 0; rj < basePositions.length; rj += 3) {
+      var rv = L.morphVertex(basePositions[rj], basePositions[rj + 1], basePositions[rj + 2], refParams);
+      refPos[rj] = rv[0]; refPos[rj + 1] = rv[1]; refPos[rj + 2] = rv[2];
+    }
+    refSurface = L.buildBodySurface(refPos, humanIndex, vertRegions);
     scene.add(humanMesh); humanLoaded = true;
   }
 
@@ -724,6 +915,7 @@
     }
     var entry = { modelKey: modelKey, parts: parts };
     garmentCache[modelKey] = entry;
+    bindEntry(entry); // v25: skin clothing/caps to the body surface
     return entry;
   }
 
@@ -764,7 +956,7 @@
     var f = L.SHOE_FACTS[g.modelKey];
     if (!f) return;
     var fit = L.shoeFit(state.params, g.modelKey);
-    var key = g.modelKey + "|" + Math.round(fit.sx * 200) + "|" + Math.round(fit.len * 200) + "|" + Math.round(state.params.fCalf * 60);
+    var key = g.modelKey + "|" + Math.round(fit.sx * 200) + "|" + Math.round(fit.len * 200) + "|" + Math.round(state.params.fCalf * 60) + "|" + Math.round(state.params.heightCm) + "|" + Math.round(state.params.weightKg);
     if (g.shapeKey === key) return;
     g.shapeKey = key;
     g.bendParts.forEach(function (part) {
@@ -789,6 +981,9 @@
   // Place one part: fitted transform, or interpolated from its slot
   // anchor while its fly-on / return animation runs.
   function placePart(g, section, anim, now) {
+    // v25: clothing + caps are wrap-bound (skinned to the body
+    // surface); shoes/bags keep anchor transforms.
+    if (section === "clothing" || section === "caps") { placeBoundPart(g, section, anim, now); return; }
     var t = fittedFor(g.key);
     if (!t) { g.group.visible = false; return; }
     g.group.visible = true;
@@ -824,14 +1019,6 @@
     g.group.position.set(pos[0], pos[1], pos[2]);
     g.group.scale.set(scl[0], scl[1], scl[2]);
     if (!anim) g.group.rotation.set(rotX, rotY, 0);
-    var facts = L.GARMENT_FACTS[g.modelKey];
-    if (facts && state.params) {
-      var hoodAmt = (section === "clothing" && worn.clothing) ? (worn.clothing.hoodAmt || 0) : 0;
-      var liftW = L.shoulderLift(state.params, facts, t);
-      var stretchDyn = L.sleeveStretchFor(state.params, facts, t);
-      applySleeveBend(g, facts, L.sleeveBendAngle(state.params, facts, t), hoodAmt, state.params.fArm,
-        liftW / t.scale[1], ((liftW > 0 ? 0.095 : 0) / t.scale[2]), stretchDyn, t, state.params);
-    }
     if (L.SHOE_FACTS[g.modelKey]) applyShoeShape(g);
   }
 
@@ -871,15 +1058,12 @@
   }
 
   function applyMorph() {if (!humanMesh || !state.params) return;
+    // v25: the body is never shrunk to fit garments — garments are
+    // bound to the body surface with an ease allowance instead.
     var pos = humanMesh.geometry.attributes.position;
     var arr = pos.array, base = basePositions, p = state.params;
-    var tuck = state.tuckAmt || 0;
-    var leg = state.legAmt || 0;
     for (var i = 0; i < arr.length; i += 3) {
       var v = L.morphVertex(base[i], base[i + 1], base[i + 2], p);
-      if (tuck > 0) v = L.chestTuck(v[0], v[1], v[2], p, tuck);
-      if ((state.armAmt || 0) > 0) v = L.armTuck(v[0], v[1], v[2], p, state.armAmt);
-      if (leg > 0) v = L.legTuck(v[0], v[1], v[2], p, leg, state.legTopY);
       arr[i] = v[0]; arr[i + 1] = v[1]; arr[i + 2] = v[2];
     }
     pos.needsUpdate = true;
@@ -1026,53 +1210,6 @@
     if (!visible || !renderer || !scene || !camera) return;
     rafId = requestAnimationFrame(loop);
     var movedNow = lerpMeasurements();
-    // v20 chest tuck follows the jacket fly: full tuck once the
-    // jacket lands, none without one (ramps with fly progress).
-    // v21: decisive 0.055 (was 0.025), scaled per jacket model
-    // (biker worn open keeps a milder tuck). Leg tuck follows the
-    // shoes fly so trousers enter the shaft cleanly.
-    var tuckTarget = 0;
-    if (worn.clothing) {
-      var cfacts = L.GARMENT_FACTS[worn.clothing.entry.modelKey];
-      var tuckFull = 0.055 * ((cfacts && cfacts.tuckMul) || 1);
-      var ca = worn.clothing.anim;
-      if (ca) {
-        var ck = Math.min(1, (now - ca.t0) / Math.max(1, ca.dur));
-        tuckTarget = tuckFull * (ca.dir === "in" ? ck : 1 - ck);
-      } else tuckTarget = tuckFull;
-    }
-    if (Math.abs((state.tuckAmt || 0) - tuckTarget) > 0.0004) {
-      state.tuckAmt = tuckTarget; state.morphDirty = true;
-    }
-    // v24 arm tuck ramps 0..1 with the jacket fly (like legAmt).
-    var armTarget = 0;
-    if (worn.clothing) {
-      var ca2 = worn.clothing.anim;
-      if (ca2) {
-        var ck2 = Math.min(1, (now - ca2.t0) / Math.max(1, ca2.dur));
-        armTarget = ca2.dir === "in" ? ck2 : 1 - ck2;
-      } else armTarget = 1;
-    }
-    if (Math.abs((state.armAmt || 0) - armTarget) > 0.004) {
-      state.armAmt = armTarget; state.morphDirty = true;
-    }
-    var legTarget = 0;
-    if (worn.shoes) {
-      var sa = worn.shoes.anim;
-      if (sa) {
-        var sk = Math.min(1, (now - sa.t0) / Math.max(1, sa.dur));
-        legTarget = sa.dir === "in" ? sk : 1 - sk;
-      } else legTarget = 1;
-      // v22: shaft top height drives the ellipsoid leg tuck band.
-      var sf = L.SHOE_FACTS[worn.shoes.entry.modelKey];
-      if (sf && state.params) {
-        var lt = sf.targetH * (state.params.anchors.footLen + 0.026);
-        if (Math.abs((state.legTopY || 0) - lt) > 0.001) { state.legTopY = lt; state.morphDirty = true; }
-      }
-    }
-    if (Math.abs((state.legAmt || 0) - legTarget) > 0.004) {
-      state.legAmt = legTarget; state.morphDirty = true;
-    }
     if (movedNow || state.morphDirty) {
       state.params = L.computeBodyParams(state.current); applyMorph(); state.morphDirty = false;
     }
@@ -1157,7 +1294,7 @@
       resize();
       cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(loop);
-      setOutfit(pendingOutfit); return;
+      setOutfit(pendingOutfit); schedulePrebind(); return;
     }
     if (loadingEl) loadingEl.hidden = false;
     canvas.style.opacity = "0";
@@ -1176,12 +1313,41 @@
       canvas.style.opacity = "1";
       cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(loop);
-      setOutfit(pendingOutfit); } catch (e) {
+      setOutfit(pendingOutfit); schedulePrebind(); } catch (e) {
       if (token === loadToken) {
         console.warn("[RoeiaTryOn] load failed for " + product.id + "; product photo fallback stays.", e);
         showFail();
       }
     }
+  }
+
+  // Idle pre-binding: after the try-on opens, bind the remaining
+  // jackets/caps one at a time in idle slots so swaps feel instant.
+  // Binding is a one-time cost per garment per session.
+  var prebindTimer = null;
+  function schedulePrebind() {
+    if (prebindTimer) return;
+    if (/[?&]noprebind=1/.test(location.search)) return; // verification harnesses
+    var queue = [];
+    var seen = {};
+    (window.ROEIA_PRODUCTS || []).forEach(function (pr) {
+      if (!pr.model || (pr.cat !== "clothing" && pr.cat !== "caps")) return;
+      var mk = pr.model.replace(/^models\//, "").replace(/\.gltf.*$/, "");
+      if (seen[mk]) return; seen[mk] = 1;
+      queue.push(pr);
+    });
+    function step() {
+      prebindTimer = null;
+      if (!visible || !humanLoaded) return;
+      var next = null;
+      for (var i = 0; i < queue.length; i++) {
+        var mk = queue[i].model.replace(/^models\//, "").replace(/\.gltf.*$/, "");
+        if (!garmentCache[mk] || !garmentCache[mk].bound) { next = queue[i]; break; }
+      }
+      if (!next) return;
+      loadGarmentEntry(next).then(function () { prebindTimer = setTimeout(step, 350); }).catch(function () { prebindTimer = setTimeout(step, 350); });
+    }
+    prebindTimer = setTimeout(step, 600);
   }
 
   function setColor(colorId) {
@@ -1238,113 +1404,229 @@
     return { visibleParts: vis, wornParts: wornN, returningParts: retN, animsPending: anims, cacheEntries: Object.keys(garmentCache).length };
   }
 
-  // Test hook (round 6): live cuff diagnostics — world Y of the
-  // actual cuff-band verts (base-space u>0.90 near the sleeve axis)
-  // vs wrist height, plus the bend weight they carry. The v21
-  // logic test asserted on the idealized cuffWorldAt point while
-  // the rendered cuff sat at the elbow; this measures the render.
-  function cuffDiag() {
-    var w = worn.clothing;
-    if (!w || !state.params) return null;
-    var facts = L.GARMENT_FACTS[w.entry.modelKey];
-    if (!facts) return null;
-    var t = fittedFor(w.entry.parts[0].key);
-    var out = {
-      modelKey: w.entry.modelKey,
-      wristY: state.params.anchors.handY + 0.055,
-      handY: state.params.anchors.handY,
-      shoulderY: state.params.anchors.shoulderY,
-      stretch: L.sleeveStretchFor(state.params, facts, t),
-      theta: L.sleeveBendAngle(state.params, facts, t),
-      ideal: L.cuffWorldAt(state.params, facts, t, L.sleeveBendAngle(state.params, facts, t), L.sleeveStretchFor(state.params, facts, t)),
-      jt: t, parts: []
-    };
-    w.entry.parts.forEach(function (g) {
-      g.group.updateMatrixWorld(true);
-      (g.bendParts || []).forEach(function (part) {
-        var pos = part.mesh.geometry.attributes.position;
-        var ys = [], ws = [], v = new THREE.Vector3();
-        for (var i = 0; i < pos.count; i++) {
-          var bxv = part.base[i * 3], byv = part.base[i * 3 + 1], bz = part.base[i * 3 + 2];
-          var inwardN = part.origN ? part.origN[i * 3] * Math.sign(bxv || 1) : 0;
-          var bw = L.sleeveBendWeight(bxv, byv, bz, inwardN, facts);
-          if (bw.u > 0.90 && bw.dist < 0.12) {
-            v.set(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(part.mesh.matrixWorld);
-            ys.push(v.y); ws.push(part.wSmooth ? part.wSmooth[i] : bw.w);
-          }
-        }
-        ys.sort(function (a, b) { return a - b; }); ws.sort(function (a, b) { return a - b; });
-        function q(a, f) { return a.length ? a[Math.min(a.length - 1, Math.floor(f * a.length))] : null; }
-        out.parts.push({ n: ys.length, yMin: q(ys, 0), yMed: q(ys, 0.5), yMax: q(ys, 0.99), wMin: q(ws, 0), wMed: q(ws, 0.5), wMax: q(ws, 0.99) });
-      });
-    });
-    return out;
-  }
-
-  // v24 test hooks: exact orbit control + rendered-scene arm/tube
-  // assertion (round 8 gates must come from the live scene graph,
-  // not an offline sim, and from exact 90/180 yaws, not drags).
+  // v25 test hooks: exact orbit control + rendered-scene wrap
+  // assertion. _wrapDiag measures the LIVE scene: garment->body
+  // signed clearance (must be >= 6mm everywhere sampled) and
+  // body-outside-garment protrusion (must be <= 0), per region
+  // class, for clothing/caps; plus leg->shoe protrusion.
   function setOrbit(theta, phi) {
     orbit.theta = theta; if (phi != null) orbit.phi = phi;
     orbit.tVel = 0; orbit.pVel = 0; orbit.last = performance.now();
     return { theta: orbit.theta, phi: orbit.phi };
   }
-  function armDiag() {
-    var out = { stations: [], armMaxR: {}, tubeMinR: {}, armAmt: state.armAmt || 0, legAmt: state.legAmt || 0 };
+  function worldPositionsOf(part) {
+    part.mesh.updateWorldMatrix(true, false);
+    var gp = part.mesh.geometry.attributes.position.array;
+    var m = part.mesh.matrixWorld.elements;
+    var out = new Float32Array(gp.length);
+    for (var i = 0; i < gp.length; i += 3) {
+      out[i] = m[0] * gp[i] + m[4] * gp[i + 1] + m[8] * gp[i + 2] + m[12];
+      out[i + 1] = m[1] * gp[i] + m[5] * gp[i + 1] + m[9] * gp[i + 2] + m[13];
+      out[i + 2] = m[2] * gp[i] + m[6] * gp[i + 1] + m[10] * gp[i + 2] + m[14];
+    }
+    return out;
+  }
+  function pct(arr, f) {
+    if (!arr.length) return null;
+    var s = arr.slice().sort(function (a, b) { return a - b; });
+    return +s[Math.min(s.length - 1, Math.floor(f * s.length))].toFixed(4);
+  }
+  function wrapDiag() {
+    var out = { garments: {}, bodyOutside: {}, shoes: null, params: state.params ? { h: state.params.heightCm, w: state.params.weightKg } : null };
     if (!humanMesh || !state.params) return out;
-    var p = state.params, A = p.anchors;
     var hp = humanMesh.geometry.attributes.position.array;
-    // stations: elbow, mid-forearm, wrist (world y from anchors)
-    var stY = [A.armCxElY, A.armCxMidY, A.armCxWrY];
-    var stName = ["elbow", "midForearm", "wrist"];
-    var side = 1;
-    for (var si = 0; si < 3; si++) {
-      var y0 = stY[si];
-      var ax = L.armAxisXAt(y0, p) * side, az = L.armAxisZAt(y0, p);
-      var maxR = 0, n = 0;
-      for (var i = 0; i < hp.length; i += 3) {
-        var x = hp[i], y = hp[i + 1], z = hp[i + 2];
-        if (Math.abs(y - y0) > 0.03) continue;
-        if (x * side < 0.10) continue; // arm side only
-        if ((ax - x * side) > 0.075) continue; // medial torso verts excluded (v24: at 120kg torso side verts enter the radius window and are not arm skin)
-        var r = Math.hypot(x - ax, z - az);
-        if (r > 0.12) continue;
-        if (r > maxR) maxR = r; n++;
-      }
-      out.stations.push({ name: stName[si], y: +y0.toFixed(3), armMaxR: +maxR.toFixed(4), n: n });
+    var bodySurf = L.buildBodySurface(hp, humanIndex, vertRegions);
+    function signedClearance(surf, x, y, z) {
+      var hit = L.closestBodyPoint(surf, x, y, z, null, 0.30);
+      if (!hit) return null;
+      var tri = surf.tris[hit.tri];
+      return (x - hit.point[0]) * tri.nx + (y - hit.point[1]) * tri.ny + (z - hit.point[2]) * tri.nz;
     }
-    // tube inner radius: worn clothing garment verts near same bands
-    if (worn.clothing) {
-      var minR = [9, 9, 9];
-      worn.clothing.entry.parts.forEach(function (g) {
-       (g.bendParts || []).forEach(function (part) {
-        part.mesh.updateWorldMatrix(true, false);
-        var gp = part.mesh.geometry.attributes.position.array;
-        var m = part.mesh.matrixWorld.elements;
-        for (var i = 0; i < gp.length; i += 3) {
-          var wx = m[0] * gp[i] + m[4] * gp[i + 1] + m[8] * gp[i + 2] + m[12];
-          var wy = m[1] * gp[i] + m[5] * gp[i + 1] + m[9] * gp[i + 2] + m[13];
-          var wz = m[2] * gp[i] + m[6] * gp[i + 1] + m[10] * gp[i + 2] + m[14];
-          if (wx * side < 0.10) continue;
-          for (var si2 = 0; si2 < 3; si2++) {
-            if (Math.abs(wy - stY[si2]) > 0.03) continue;
-            var ax2 = L.armAxisXAt(stY[si2], p) * side, az2 = L.armAxisZAt(stY[si2], p);
-            var r2 = Math.hypot(wx - ax2, wz - az2);
-            if (r2 > 0.001 && r2 < minR[si2]) minR[si2] = r2;
+    ["clothing", "caps"].forEach(function (section) {
+      var w = worn[section];
+      if (!w) return;
+      var byClass = {};
+      var gTrisPos = [], gTrisIdx = [], gRegions = [];
+      var vertOffset = 0;
+      w.entry.parts.forEach(function (g) {
+        (g.bendParts || []).forEach(function (part) {
+          var wp = worldPositionsOf(part);
+          var idx = part.mesh.geometry.index ? part.mesh.geometry.index.array : null;
+          for (var vi = 0; vi < wp.length; vi += 3) {
+            var bd = part.binds ? part.binds[vi / 3] : null;
+            var cls = bd ? (bd.hoodW > 0.3 ? "hood" : bd.region) : "unbound";
+            gRegions.push(cls);
+            if (vi % 6 === 0) {
+              var sc = signedClearance(bodySurf, wp[vi], wp[vi + 1], wp[vi + 2]);
+              if (sc != null) (byClass[cls] = byClass[cls] || []).push(sc);
+            }
           }
-        }
-       });
+          if (idx) {
+            for (var ii = 0; ii < idx.length; ii++) gTrisIdx.push(idx[ii] + vertOffset);
+            for (var wi = 0; wi < wp.length; wi++) gTrisPos.push(wp[wi]);
+            vertOffset += wp.length / 3;
+          }
+        });
       });
-      for (var si3 = 0; si3 < 3; si3++) out.stations[si3].tubeMinR = minR[si3] > 8 ? null : +minR[si3].toFixed(4);
+      var stats = {};
+      Object.keys(byClass).forEach(function (cls) {
+        var arr = byClass[cls];
+        stats[cls] = { n: arr.length, minMm: +(Math.min.apply(null, arr) * 1000).toFixed(1), p1Mm: +(pct(arr, 0.01) * 1000).toFixed(1), medMm: +(pct(arr, 0.5) * 1000).toFixed(1) };
+      });
+      out.garments[section] = { modelKey: w.entry.modelKey, clearance: stats };
+      // body-outside: covered body verts vs garment surface.
+      // Only NEAR verts count as poke-through (outside the garment
+      // but within 60mm of its surface); far-outside verts are
+      // legitimately exposed body (head, shins below a hem).
+      if (gTrisIdx.length) {
+        var gSurf = L.buildBodySurface(new Float32Array(gTrisPos), gTrisIdx, gRegions);
+        var covered = section === "caps" ? ["head"] : ["torso", "armR", "armL", "legR", "legL"];
+        var worst = -9, over = 0, total = 0, nearTotal = 0, pokeWorst = -9, pokeOver = 0, pokeTotal = 0;
+        for (var bi = 0; bi < hp.length; bi += 6) {
+          if (covered.indexOf(vertRegions[bi / 3]) < 0) continue;
+          var sc2 = signedClearance(gSurf, hp[bi], hp[bi + 1], hp[bi + 2]);
+          if (sc2 == null) continue;
+          total++;
+          if (sc2 >= -0.015 && sc2 <= 0.015) { pokeTotal++; if (sc2 > pokeWorst) pokeWorst = sc2; if (sc2 > 0.002) pokeOver++; }
+          if (sc2 < -0.06 || sc2 > 0.06) continue;
+          nearTotal++;
+          if (sc2 > worst) worst = sc2;
+          if (sc2 > 0.002) over++;
+        }
+        out.bodyOutside[section] = { maxNearProtrusionMm: +(worst * 1000).toFixed(1), nearOver2mm: over, nearSampled: nearTotal, maxPokeMm: +(pokeWorst * 1000).toFixed(1), pokeOver2mm: pokeOver, pokeSampled: pokeTotal, sampled: total };
+      }
+    });
+    // shoes: leg verts below shaft top vs shoe surface
+    if (worn.shoes) {
+      var sPos = [], sIdx = [], sReg = [], sOff = 0;
+      worn.shoes.entry.parts.forEach(function (g) {
+        (g.bendParts || []).forEach(function (part) {
+          var wp = worldPositionsOf(part);
+          var idx = part.mesh.geometry.index ? part.mesh.geometry.index.array : null;
+          for (var vi = 0; vi < wp.length; vi += 3) sReg.push("shoe");
+          if (idx) {
+            for (var ii = 0; ii < idx.length; ii++) sIdx.push(idx[ii] + sOff);
+            for (var wi = 0; wi < wp.length; wi++) sPos.push(wp[wi]);
+            sOff += wp.length / 3;
+          }
+        });
+      });
+      if (sIdx.length) {
+        var sSurf = L.buildBodySurface(new Float32Array(sPos), sIdx, sReg);
+        var fit = L.shoeFit(state.params, worn.shoes.entry.modelKey);
+        var topY = fit.shaftTopYw + 0.03;
+        var worstS = -9, overS = 0, totS = 0;
+        for (var li = 0; li < hp.length; li += 6) {
+          var reg = vertRegions[li / 3];
+          if ((reg !== "legR" && reg !== "legL" && reg !== "footR" && reg !== "footL") || hp[li + 1] > topY) continue;
+          var sc3 = signedClearance(sSurf, hp[li], hp[li + 1], hp[li + 2]);
+          if (sc3 == null) continue;
+          totS++;
+          if (sc3 > worstS) worstS = sc3;
+          if (sc3 > 0.002) overS++;
+        }
+        out.shoes = { modelKey: worn.shoes.entry.modelKey, shaftTopY: +fit.shaftTopYw.toFixed(3), maxProtrusionMm: +(worstS * 1000).toFixed(1), over2mm: overS, sampled: totS };
+      }
     }
+    return out;
+  }
+  // Diagnostic: worst-clearance garment verts vs the current body
+  // surface, with bind details (repair-vs-render discrepancy hunt).
+  function worstVerts(limit) {
+    var out = [];
+    if (!humanMesh || !state.params) return out;
+    var hp = humanMesh.geometry.attributes.position.array;
+    var bodySurf = L.buildBodySurface(hp, humanIndex, vertRegions);
+    ["clothing", "caps"].forEach(function (section) {
+      var w = worn[section]; if (!w) return;
+      w.entry.parts.forEach(function (g) {
+        (g.bendParts || []).forEach(function (part) {
+          var wp = worldPositionsOf(part);
+          for (var vi = 0; vi < wp.length; vi += 3) {
+            var idx = vi / 3;
+            var bd = part.binds ? part.binds[idx] : null;
+            var hit = L.closestBodyPoint(bodySurf, wp[vi], wp[vi + 1], wp[vi + 2], null, 0.35);
+            if (!hit) { out.push({ section: section, vert: idx, signedMm: null, bound: !!bd }); continue; }
+            var tri = bodySurf.tris[hit.tri];
+            var signed = (wp[vi] - hit.point[0]) * tri.nx + (wp[vi + 1] - hit.point[1]) * tri.ny + (wp[vi + 2] - hit.point[2]) * tri.nz;
+            out.push({
+              section: section, vert: idx, signedMm: +(signed * 1000).toFixed(1),
+              bound: !!bd, bindRegion: bd ? bd.region : null, offNMm: bd ? +(bd.offN * 1000).toFixed(1) : null,
+              hoodW: bd ? +bd.hoodW.toFixed(2) : null, closestRegion: tri.region,
+              pos: [+wp[vi].toFixed(3), +wp[vi + 1].toFixed(3), +wp[vi + 2].toFixed(3)],
+              base: [+part.base[vi].toFixed(3), +part.base[vi + 1].toFixed(3), +part.base[vi + 2].toFixed(3)]
+            });
+          }
+        });
+      });
+    });
+    out.sort(function (a, b) { return (a.signedMm == null ? -999 : a.signedMm) - (b.signedMm == null ? -999 : b.signedMm); });
+    return out.slice(0, limit || 12);
+  }
+
+  function bindInfo() {
+    var out = {};
+    Object.keys(garmentCache).forEach(function (k) {
+      var e = garmentCache[k];
+      var info = { bound: !!e.bound, bindMs: e.bindMs || null, parts: [] };
+      e.parts.forEach(function (g) {
+        (g.bendParts || []).forEach(function (part) {
+          if (!part.binds) { info.parts.push({ binds: 0 }); return; }
+          var offs = [], unbound = 0;
+          part.binds.forEach(function (bd) { if (bd) offs.push(bd.offN); else unbound++; });
+          info.parts.push({
+            binds: offs.length, unbound: unbound,
+            minOffMm: offs.length ? +(Math.min.apply(null, offs) * 1000).toFixed(1) : null,
+            medOffMm: offs.length ? +(pct(offs, 0.5) * 1000).toFixed(1) : null
+          });
+        });
+      });
+      out[k] = info;
+    });
+    return out;
+  }
+
+  // Compare repair-space vs render-space for one vert: recompute
+  // boundPosition on current hp/params and measure vs a body
+  // surface built from hp (local), plus rendered world pos.
+  function bindCheck(vertIdx) {
+    var out = {};
+    ["clothing", "caps"].forEach(function (section) {
+      var w = worn[section]; if (!w) return;
+      w.entry.parts.forEach(function (g) {
+      (g.bendParts || []).forEach(function (part) {
+        if (!part.binds || !part.binds[vertIdx]) return;
+        var bd = part.binds[vertIdx];
+        var hp = humanMesh.geometry.attributes.position.array;
+        var savedSkin = bd.skin; bd.skin = null;
+        var bp = L.boundPosition(bd, refSurface, hp, state.params, 0);
+        bd.skin = savedSkin;
+        var surf = L.buildBodySurface(hp, humanIndex, vertRegions);
+        var hit = L.closestBodyPoint(surf, bp[0], bp[1], bp[2], null, 0.35, bd.tri);
+        var tri = hit ? surf.tris[hit.tri] : null;
+        var signed = hit ? (bp[0] - hit.point[0]) * tri.nx + (bp[1] - hit.point[1]) * tri.ny + (bp[2] - hit.point[2]) * tri.nz : null;
+        var wp = worldPositionsOf(part);
+        out[section] = {
+          vert: vertIdx, bindRegion: bd.region, offNMm: +(bd.offN * 1000).toFixed(1),
+          offTMm: [+(bd.offT[0] * 1000).toFixed(1), +(bd.offT[1] * 1000).toFixed(1)],
+          recomputed: [+bp[0].toFixed(3), +bp[1].toFixed(3), +bp[2].toFixed(3)],
+          rendered: [+wp[vertIdx * 3].toFixed(3), +wp[vertIdx * 3 + 1].toFixed(3), +wp[vertIdx * 3 + 2].toFixed(3)],
+          signedLocalMm: signed == null ? null : +(signed * 1000).toFixed(1),
+          closestRegion: tri ? tri.region : null,
+          params: { h: state.params.heightCm, w: state.params.weightKg, chest: +state.params.chestEst.toFixed(1), waist: +state.params.waistEst.toFixed(1) }
+        };
+      });
+      });
+    });
     return out;
   }
 
   window.RoeiaTryOn = {
     show: show, setColor: setColor, setPieceColor: setPieceColor,
     setOutfit: setOutfit, setMeasurements: setMeasurements, hide: hide,
-    _testCounts: testCounts, _cuffDiag: cuffDiag,
-    _setOrbit: setOrbit, _armDiag: armDiag
+    _testCounts: testCounts, _wrapDiag: wrapDiag, _bindInfo: bindInfo, _worstVerts: worstVerts,
+    _bindCheck: bindCheck,
+    _setOrbit: setOrbit
   };
   if (typeof window.__roeiaOnTryOnReady === "function") window.__roeiaOnTryOnReady();
 })();
