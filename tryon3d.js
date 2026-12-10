@@ -878,6 +878,7 @@
     for (var i = 0; i < arr.length; i += 3) {
       var v = L.morphVertex(base[i], base[i + 1], base[i + 2], p);
       if (tuck > 0) v = L.chestTuck(v[0], v[1], v[2], p, tuck);
+      if ((state.armAmt || 0) > 0) v = L.armTuck(v[0], v[1], v[2], p, state.armAmt);
       if (leg > 0) v = L.legTuck(v[0], v[1], v[2], p, leg, state.legTopY);
       arr[i] = v[0]; arr[i + 1] = v[1]; arr[i + 2] = v[2];
     }
@@ -1042,6 +1043,18 @@
     }
     if (Math.abs((state.tuckAmt || 0) - tuckTarget) > 0.0004) {
       state.tuckAmt = tuckTarget; state.morphDirty = true;
+    }
+    // v24 arm tuck ramps 0..1 with the jacket fly (like legAmt).
+    var armTarget = 0;
+    if (worn.clothing) {
+      var ca2 = worn.clothing.anim;
+      if (ca2) {
+        var ck2 = Math.min(1, (now - ca2.t0) / Math.max(1, ca2.dur));
+        armTarget = ca2.dir === "in" ? ck2 : 1 - ck2;
+      } else armTarget = 1;
+    }
+    if (Math.abs((state.armAmt || 0) - armTarget) > 0.004) {
+      state.armAmt = armTarget; state.morphDirty = true;
     }
     var legTarget = 0;
     if (worn.shoes) {
@@ -1268,10 +1281,70 @@
     return out;
   }
 
+  // v24 test hooks: exact orbit control + rendered-scene arm/tube
+  // assertion (round 8 gates must come from the live scene graph,
+  // not an offline sim, and from exact 90/180 yaws, not drags).
+  function setOrbit(theta, phi) {
+    orbit.theta = theta; if (phi != null) orbit.phi = phi;
+    orbit.tVel = 0; orbit.pVel = 0; orbit.last = performance.now();
+    return { theta: orbit.theta, phi: orbit.phi };
+  }
+  function armDiag() {
+    var out = { stations: [], armMaxR: {}, tubeMinR: {}, armAmt: state.armAmt || 0, legAmt: state.legAmt || 0 };
+    if (!humanMesh || !state.params) return out;
+    var p = state.params, A = p.anchors;
+    var hp = humanMesh.geometry.attributes.position.array;
+    // stations: elbow, mid-forearm, wrist (world y from anchors)
+    var stY = [A.armCxElY, A.armCxMidY, A.armCxWrY];
+    var stName = ["elbow", "midForearm", "wrist"];
+    var side = 1;
+    for (var si = 0; si < 3; si++) {
+      var y0 = stY[si];
+      var ax = L.armAxisXAt(y0, p) * side, az = L.armAxisZAt(y0, p);
+      var maxR = 0, n = 0;
+      for (var i = 0; i < hp.length; i += 3) {
+        var x = hp[i], y = hp[i + 1], z = hp[i + 2];
+        if (Math.abs(y - y0) > 0.03) continue;
+        if (x * side < 0.10) continue; // arm side only
+        if ((ax - x * side) > 0.075) continue; // medial torso verts excluded (v24: at 120kg torso side verts enter the radius window and are not arm skin)
+        var r = Math.hypot(x - ax, z - az);
+        if (r > 0.12) continue;
+        if (r > maxR) maxR = r; n++;
+      }
+      out.stations.push({ name: stName[si], y: +y0.toFixed(3), armMaxR: +maxR.toFixed(4), n: n });
+    }
+    // tube inner radius: worn clothing garment verts near same bands
+    if (worn.clothing) {
+      var minR = [9, 9, 9];
+      worn.clothing.entry.parts.forEach(function (g) {
+       (g.bendParts || []).forEach(function (part) {
+        part.mesh.updateWorldMatrix(true, false);
+        var gp = part.mesh.geometry.attributes.position.array;
+        var m = part.mesh.matrixWorld.elements;
+        for (var i = 0; i < gp.length; i += 3) {
+          var wx = m[0] * gp[i] + m[4] * gp[i + 1] + m[8] * gp[i + 2] + m[12];
+          var wy = m[1] * gp[i] + m[5] * gp[i + 1] + m[9] * gp[i + 2] + m[13];
+          var wz = m[2] * gp[i] + m[6] * gp[i + 1] + m[10] * gp[i + 2] + m[14];
+          if (wx * side < 0.10) continue;
+          for (var si2 = 0; si2 < 3; si2++) {
+            if (Math.abs(wy - stY[si2]) > 0.03) continue;
+            var ax2 = L.armAxisXAt(stY[si2], p) * side, az2 = L.armAxisZAt(stY[si2], p);
+            var r2 = Math.hypot(wx - ax2, wz - az2);
+            if (r2 > 0.001 && r2 < minR[si2]) minR[si2] = r2;
+          }
+        }
+       });
+      });
+      for (var si3 = 0; si3 < 3; si3++) out.stations[si3].tubeMinR = minR[si3] > 8 ? null : +minR[si3].toFixed(4);
+    }
+    return out;
+  }
+
   window.RoeiaTryOn = {
     show: show, setColor: setColor, setPieceColor: setPieceColor,
     setOutfit: setOutfit, setMeasurements: setMeasurements, hide: hide,
-    _testCounts: testCounts, _cuffDiag: cuffDiag
+    _testCounts: testCounts, _cuffDiag: cuffDiag,
+    _setOrbit: setOrbit, _armDiag: armDiag
   };
   if (typeof window.__roeiaOnTryOnReady === "function") window.__roeiaOnTryOnReady();
 })();

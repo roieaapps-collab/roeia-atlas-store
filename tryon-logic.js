@@ -840,10 +840,17 @@
   function hemTame(x, y, z, facts) {
     if (!facts.hemDrop || facts.hemDrop < 0.15) return [x, y, z];
     var t = y + 0.5;
-    var amt = smoothstep(facts.cuffT - 0.02, facts.cuffT - 0.22, t)
-      * smoothstep(facts.torsoW / 2, facts.torsoW / 2 + 0.05, Math.abs(x));
-    if (amt <= 0) return [x, y, z];
-    return [x * (1 - 0.10 * amt), y, z * (1 - 0.04 * amt)];
+    // v24 decisive cap: below cuff level, hem verts may not exceed
+    // torso half-width + 0.02 (normalized) — excess folds back at
+    // 25% so the A-line reads as a gentle skirt, never horizontal
+    // hip fins. v23's flat 10% pull left the fins standing.
+    var band = smoothstep(facts.cuffT - 0.02, facts.cuffT - 0.20, t);
+    if (band <= 0) return [x, y, z];
+    var capX = facts.torsoW / 2 - 0.01;
+    var ax = Math.abs(x);
+    var nx = x;
+    if (ax > capX) nx = Math.sign(x) * mix(ax, capX + (ax - capX) * 0.15, band);
+    return [nx, y, z * (1 - 0.10 * band * smoothstep(capX, capX + 0.05, ax))];
   }
 
   // v20 yoke factor (pure): 1 on the shoulder/chest yoke band
@@ -922,6 +929,44 @@
     return [nx, y - amt * 1.0 * delt, z - dz];
   }
 
+  // v24 arm tuck (morphed human space): while a jacket is worn,
+  // shrink forearm+upper-arm verts radially toward the arm axis to
+  // <=48% radius (hand/fingers below the wrist fade untouched),
+  // and the deltoid cap to <=70% with an inward pull. Round 8
+  // rendered-scene measurement: v23 elbow margin arm-vs-tube was
+  // 0.2mm (coat) to -33mm (parka) — geometry marginal, so device
+  // drag angles/DPR tipped skin outside the tube while local
+  // exact-yaw shots occluded it. A 55% arm inside the v23 tube
+  // leaves 28-47mm of margin no angle can defeat (the chestTuck
+  // pattern: the body yields, the garment keeps its shape).
+  function armTuck(x, y, z, p, amt) {
+    if (!amt || Math.abs(x) < 0.08) return [x, y, z];
+    var A = p.anchors;
+    var side = x < 0 ? -1 : 1;
+    var ax = armAxisXAt(y, p) * side, az = armAxisZAt(y, p);
+    var dx = x - ax, dz = z - az;
+    var r = Math.hypot(dx, dz);
+    if (r > 0.16 || r < 1e-6) return [x, y, z];
+    // Arm-side gate: torso verts sit medial of the axis line.
+    var gate = smoothstep(Math.abs(ax) * 0.38, Math.abs(ax) * 0.62, Math.abs(x));
+    if (gate <= 0) return [x, y, z];
+    // Vertical band: full from just above the wrist to the
+    // shoulder; hand/fingers (below wrist fade) and neck/head
+    // (above shoulder fade) untouched.
+    var band = smoothstep(A.armCxWrY - 0.055, A.armCxWrY + 0.015, y)
+      * (1 - smoothstep(A.shoulderY + 0.01, A.shoulderY + 0.06, y));
+    // Deltoid cap: milder shrink + inward pull so the t-shirt
+    // deltoid surface stays under the shoulder slope from behind.
+    var delt = smoothstep(A.shoulderY - 0.09, A.shoulderY - 0.02, y)
+      * (1 - smoothstep(A.shoulderY + 0.02, A.shoulderY + 0.07, y))
+      * smoothstep(0.10, 0.18, Math.abs(x));
+    var kArm = mix(1, 0.48, amt * band * gate);
+    var kDelt = mix(1, 0.70, amt * delt * gate);
+    var k = Math.min(kArm, kDelt);
+    var pull = 0.022 * amt * delt * gate;
+    return [ax + dx * k - side * pull, y, az + dz * k];
+  }
+
   // v21 leg tuck (morphed human space): while shoes are worn, the
   // trouser leg bottom pulls toward the leg axis so it enters the
   // boot shaft cleanly instead of poking over the shaft rim.
@@ -942,7 +987,7 @@
     if (!amt || Math.abs(x) < 0.015) return [x, y, z];
     var A = p.anchors;
     var top = (topY != null ? topY : 0.52 * (A.footLen + 0.026));
-    var band = smoothstep(-0.01, 0.02, y) * (1 - smoothstep(top + 0.035, top + 0.16, y));
+    var band = smoothstep(-0.01, 0.02, y) * (1 - smoothstep(top + 0.010, top + 0.12, y));
     if (band <= 0) return [x, y, z];
     var side = x < 0 ? -1 : 1;
     var cx = side * A.ankleX, cz = A.ankleZ;
@@ -953,8 +998,12 @@
     var tHD = mix(A.ankleD / 2, A.calfD / 2, smoothstep(A.ankleY, A.calfY, y)) + 0.010;
     var er = Math.hypot(dx / tHW, dz / tHD);
     var back = smoothstep(0.02, -0.03, dz);
-    var target = mix(0.86, 0.76, back);
-    var k = er <= target ? 1 - 0.06 * amt * band : mix(1, target / er, amt * band);
+    // v24 decisive: collapse to <=0.50 shaft radius at the back
+    // (0.60 front), full until rim+10mm, released by rim+120mm.
+    // v23's 0.76 still let the trouser surface cross the shaft
+    // right at the rim (white flecks/jagged flaps on device).
+    var target = mix(0.60, 0.50, back);
+    var k = er <= target ? mix(1, 0.90, amt * band) : mix(1, target / er, amt * band);
     return [cx + dx * k, y, cz + dz * k];
   }
 
@@ -1244,7 +1293,7 @@
     legHalfWAt: legHalfWAt, legHalfDAt: legHalfDAt, shaftProfileAt: shaftProfileAt,
     widthProfileAt: widthProfileAt, soleProfileAt: soleProfileAt, shoeTaperAt: shoeTaperAt,
     hoodWeight: hoodWeight, hoodDownPoint: hoodDownPoint, cuffTaper: cuffTaper, sleeveTaper: sleeveTaper,
-    sleeveBendWeight: sleeveBendWeight, shoulderLift: shoulderLift, chestTuck: chestTuck, legTuck: legTuck, shoulderShape: shoulderShape, yokeFactor: yokeFactor, rotateNormalZ: rotateNormalZ,
+    sleeveBendWeight: sleeveBendWeight, shoulderLift: shoulderLift, chestTuck: chestTuck, armTuck: armTuck, legTuck: legTuck, shoulderShape: shoulderShape, yokeFactor: yokeFactor, rotateNormalZ: rotateNormalZ,
     sleeveStretchFor: sleeveStretchFor, cuffWorldAt: cuffWorldAt,
     sleeveZCAt: sleeveZCAt, armAxisZAt: armAxisZAt, axisWorldAt: axisWorldAt,
     bendSleevePoint: bendSleevePoint, hemTame: hemTame,
