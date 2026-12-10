@@ -7,7 +7,7 @@
     ar: {
       loading: "بنجهز المتجر…", storeWord: "متجر",
       trustShip: "شحن سريع", trustPay: "دفع آمن", trustReturn: "إرجاع خلال ١٤ يوم",
-      heroEyebrow: "شتاء ٢٠٢٦ · متجر رؤية VR", heroTitle: "ادخل. اتفرج. جرّب.",
+      heroEyebrow: "شتاء ٢٠٢٦ · متجر رؤية VR", heroTitle: "ادخل. اتفرج. اختار.",
       heroText: "اسحب عشان تلف في الغرفة، أو اختار جدار. كل قطعة تقدر تفتحها، تختار مقاسها، وتضيفها للسلة.",
       heroCta: "ابدأ بالملابس", dragHint: "اسحب للتدوير",
       navStore: "المتجر", navClothing: "ملابس", navCaps: "كابات", navBags: "شنط", navShoes: "أحذية",
@@ -45,29 +45,11 @@
       footerNote: "متجر رؤية VR — متجر استعراضي من أعمال شركة رؤية",
       pieces: "قطعة", brandName: "رؤية", brandFull: "متجر رؤية VR", searchLabel: "بحث", cartLabel: "السلة", wishlistLabel: "المفضلة",
       view3dHint: "اسحب للتدوير · قرّب بإصبعين أو العجلة", loading3d: "بنجهز العرض ثلاثي الأبعاد…",
-      productTab: "المنتج", tryOnTab: "جرّب على مقاسك",
-      tryOnLoading: "بنجهز الموديل على مقاسك…",
-      tryOnFail: "العرض ثلاثي الأبعاد مش متاح على جهازك — دي صورة المنتج",
-      recTitle: "المقاس المناسب لك", recBadge: "المقترح",
-      heightLabel: "الطول (سم)", weightLabel: "الوزن (كجم)",
-      chestLabel: "محيط الصدر (سم)", waistLabel: "محيط الخصر (سم)",
-      chestOpt: "عندي قياس الصدر", waistOpt: "عندي قياس الخصر",
-      presetSlim: "نحيف", presetAvg: "متوسط", presetFull: "ممتلئ",
-      resetMeas: "إعادة تعيين القياسات",
-      recJacket: "مقاس {x}", recShoe: "{x} EU", recBag: "حجم {x}", recCap: "مقاس واحد قابل للتعديل",
-      bagSmall: "صغير", bagMedium: "متوسط", bagLarge: "كبير",
-      recSub: "الصدر {c} سم · الخصر {w} سم · مؤشر الكتلة {b}",
-      outfitJacket: "الجاكيت", outfitCap: "الكاب", outfitShoe: "الحذاء", outfitBag: "الحقيبة",
-      outfitHint: "مرّر أو دوس على قطعة عشان تلبسها",
-      addOutfit: "أضف الإطلالة إلى السلة", outfitAdded: "تمت إضافة الإطلالة إلى السلة", outfitAddedPartial: "تمت إضافة الإطلالة — قطعة نفدت من المخزون ولم تُضف",
-      outfitTotal: "الإطلالة كاملة: {x}", pickPiece: "اختر قطعة", removePiece: "شيل القطعة",
-      recWhyMeasured: "بناءً على محيط صدرك {c} سم", recWhyEst: "تقدير من الطول والوزن",
-      cmUnit: "سم", kgUnit: "كجم", capOverHood: "القبعة تنزل لما تلبس الكاب"
     },
     en: {
       loading: "Preparing the store…", storeWord: "STORE",
       trustShip: "Fast shipping", trustPay: "Secure payment", trustReturn: "14-day returns",
-      heroEyebrow: "WINTER 2026 · ROEIA VR STORE", heroTitle: "Walk in. Look around. Try it on.",
+      heroEyebrow: "WINTER 2026 · ROEIA VR STORE", heroTitle: "Walk in. Look around. Pick yours.",
       heroText: "Drag to turn around the room, or pick a wall. Everything can be opened, sized, and added to your cart.",
       heroCta: "Start with clothing", dragHint: "Drag to turn",
       navStore: "Store", navClothing: "Clothing", navCaps: "Caps", navBags: "Bags", navShoes: "Shoes",
@@ -105,24 +87,6 @@
       footerNote: "Roeia VR Store — a showcase store by Roeia",
       pieces: "pieces", brandName: "ROEIA", brandFull: "Roeia VR Store", searchLabel: "Search", cartLabel: "Cart", wishlistLabel: "Wishlist",
       view3dHint: "Drag to rotate · Pinch or scroll to zoom", loading3d: "Preparing the 3D view…",
-      productTab: "Product", tryOnTab: "Try on your size",
-      tryOnLoading: "Preparing your fit model…",
-      tryOnFail: "3D isn't available on this device — here's the product photo",
-      recTitle: "Your recommended size", recBadge: "Recommended",
-      heightLabel: "Height (cm)", weightLabel: "Weight (kg)",
-      chestLabel: "Chest (cm)", waistLabel: "Waist (cm)",
-      chestOpt: "I know my chest size", waistOpt: "I know my waist size",
-      presetSlim: "Slim", presetAvg: "Average", presetFull: "Full",
-      resetMeas: "Reset measurements",
-      recJacket: "Size {x}", recShoe: "{x} EU", recBag: "{x} size", recCap: "One size, adjustable",
-      bagSmall: "Small", bagMedium: "Medium", bagLarge: "Large",
-      recSub: "Chest {c} cm · Waist {w} cm · BMI {b}",
-      outfitJacket: "Jacket", outfitCap: "Cap", outfitShoe: "Shoes", outfitBag: "Bag",
-      outfitHint: "Hover or tap a piece to dress him",
-      addOutfit: "Add outfit to cart", outfitAdded: "Outfit added to cart", outfitAddedPartial: "Outfit added — one piece is sold out and was not added",
-      outfitTotal: "Full outfit: {x}", pickPiece: "Pick a piece", removePiece: "Remove piece",
-      recWhyMeasured: "Based on your chest {c} cm", recWhyEst: "Estimated from height and weight",
-      cmUnit: "cm", kgUnit: "kg", capOverHood: "Hood folds down with a cap"
     }
   };
 
@@ -133,35 +97,11 @@
     cart: [],
     wishlist: [],
     filters: { color: null, size: null, sort: "featured" },
-    detail: { list: [], index: 0, color: null, size: null, qty: 1, viewMode: "product" },
+    detail: { list: [], index: 0, color: null, size: null, qty: 1 },
     selections: {}, // per-product color/size kept for the session (modal next/prev)
     cfPos: 0,
     searchCat: "all"
   };
-  /* «جرّب على مقاسك» measurements: persisted so the size recommendation
-     follows the visitor across products and visits. measKnown gates the
-     recommendation (chip highlight + preselected size): it turns true
-     once measurements were saved or try-on was opened. */
-  var TRYON_DEFAULT = { heightCm: 175, weightKg: 78, chestCm: null, waistCm: null };
-  state.tryon = { meas: Object.assign({}, TRYON_DEFAULT), measKnown: false };
-  try {
-    var savedMeas = JSON.parse(localStorage.getItem("roeia_vr_tryon") || "null");
-    if (savedMeas && typeof savedMeas.heightCm === "number" && typeof savedMeas.weightKg === "number") {
-      state.tryon.meas = {
-        heightCm: savedMeas.heightCm, weightKg: savedMeas.weightKg,
-        chestCm: typeof savedMeas.chestCm === "number" ? savedMeas.chestCm : null,
-        waistCm: typeof savedMeas.waistCm === "number" ? savedMeas.waistCm : null
-      };
-      state.tryon.measKnown = true;
-    }
-  } catch (e) { /* keep defaults */ }
-  function saveTryon() {
-    try { localStorage.setItem("roeia_vr_tryon", JSON.stringify(state.tryon.meas)); } catch (e) { /* storage unavailable */ }
-  }
-  /* FITTING ROOM outfit: one committed piece per section, kept for the
-     session; hover previews derive a temporary outfit from it. */
-  state.outfit = { clothing: null, caps: null, shoes: null, bags: null };
-  state.outfitPreview = null;
   try { state.cart = JSON.parse(localStorage.getItem("roeia_vr_cart") || localStorage.getItem("atlas_cart") || "[]"); } catch (e) { state.cart = []; }
   try { state.wishlist = JSON.parse(localStorage.getItem("roeia_vr_wishlist") || localStorage.getItem("atlas_wishlist") || "[]"); } catch (e) { state.wishlist = []; }
 
@@ -1042,435 +982,6 @@
     renderAllWalls(); renderFilters();
   });
 
-  /* ---------------- Try-on («جرّب على مقاسك») ---------------- */
-  var pendingTryOnShow = null;
-  function outfitPayload(outfit) {
-    var out = {};
-    (window.RoeiaTryOnLogic ? window.RoeiaTryOnLogic.SECTIONS : ["clothing", "caps", "shoes", "bags"]).forEach(function (s) {
-      var piece = outfit && outfit[s];
-      out[s] = piece ? { product: byId(piece.id), color: piece.color } : null;
-      if (out[s] && !out[s].product) out[s] = null;
-    });
-    return out;
-  }
-  function shownOutfit() { return state.outfitPreview || state.outfit; }
-  function requestTryOnShow(p, color) {
-    var payload = outfitPayload(shownOutfit());
-    if (window.RoeiaTryOn) { pendingTryOnShow = null; window.RoeiaTryOn.show(p, color, state.tryon.meas, payload); }
-    else pendingTryOnShow = { product: p, color: color };
-  }
-  window.__roeiaOnTryOnReady = function () {
-    if (pendingTryOnShow && !$("detailOverlay").hidden && state.detail.viewMode === "tryon") {
-      var q = pendingTryOnShow; pendingTryOnShow = null;
-      window.RoeiaTryOn.show(q.product, q.color, state.tryon.meas, outfitPayload(shownOutfit()));
-    }
-  };
-  /* The main product is always the committed piece of its section —
-     unless the visitor explicitly removed it (v17 × button). */
-  state.outfitSuppressed = {};
-  function syncMainToOutfit() {
-    var p = detailProduct(); if (!p) return;
-    if (state.outfitSuppressed[p.cat] === p.id) return;
-    state.outfit[p.cat] = { id: p.id, color: state.detail.color };
-  }
-  function removePiece(section) {
-    var cur = state.outfit[section];
-    if (cur) state.outfitSuppressed[section] = cur.id;
-    state.outfitPreview = null;
-    state.outfit = window.RoeiaTryOnLogic.dressPiece(state.outfit, section, null);
-    dressOutfit(state.outfit);
-  }
-  function setOutfitPieceColor(section, color) {
-    state.outfit = window.RoeiaTryOnLogic.dressPieceColor(state.outfit, section, color);
-    var piece = state.outfit[section];
-    var p = detailProduct();
-    if (piece && p && piece.id === p.id) {
-      state.detail.color = color; saveSelection();
-      renderDetail(); return;
-    }
-    if (window.RoeiaTryOn) window.RoeiaTryOn.setPieceColor(section, color);
-    renderOutfitUI();
-  }
-  function pieceColorFor(p) {
-    var sel = state.selections[p.id];
-    return sel && p.colors.indexOf(sel.color) >= 0 ? sel.color : p.colors[0];
-  }
-  function dressOutfit(outfit) {
-    if (window.RoeiaTryOn) window.RoeiaTryOn.setOutfit(outfitPayload(outfit));
-    renderOutfitUI();
-  }
-  function previewPiece(section, p) {
-    if (!window.matchMedia("(pointer:fine)").matches) return; // touch: tap commits
-    var cur = state.outfitPreview && state.outfitPreview[section];
-    if (cur && cur.id === p.id) return; // strips rebuild under the cursor; don't loop
-    state.outfitPreview = window.RoeiaTryOnLogic.dressPiece(state.outfit, section, { id: p.id, color: pieceColorFor(p) });
-    dressOutfit(state.outfitPreview);
-  }
-  function revertPreview() {
-    if (!state.outfitPreview) return;
-    state.outfitPreview = null;
-    dressOutfit(state.outfit);
-  }
-  function commitPiece(section, p) {
-    state.outfitPreview = null;
-    delete state.outfitSuppressed[section];
-    state.outfit = window.RoeiaTryOnLogic.dressPiece(state.outfit, section, { id: p.id, color: pieceColorFor(p) });
-    dressOutfit(state.outfit);
-  }
-  var SECTION_LABEL = { clothing: "outfitJacket", caps: "outfitCap", shoes: "outfitShoe", bags: "outfitBag" };
-  function renderOutfitUI() { var shown = shownOutfit();
-    // v17 outfit chips: name + color dots + × remove, plus total price.
-    var chips = [];
-    ["clothing", "caps", "shoes", "bags"].forEach(function (s) {
-      var piece = shown[s];
-      if (!piece) return;
-      var prod = byId(piece.id); if (!prod) return;
-      var dots = prod.colors.map(function (c) {
-        return '<button class="odot' + (c === piece.color ? " active" : "") + '" type="button" data-odot="' + s + ":" + c + '" style="background:' + colorHex(c) + '" aria-label="' + colorName(c) + '" title="' + colorName(c) + '"></button>';
-      }).join("");
-      chips.push('<span class="ochip' + (prod.stock === "out" ? " soldout" : "") + '"><span class="ochip-name">' + t(SECTION_LABEL[s]) + ": " + displayName(prod, piece.color) + (prod.stock === "out" ? ' <span class="ochip-out">' + t("stockOut") + "</span>" : "") + '</span>' +
-        '<span class="odots">' + dots + '</span>' +
-        '<button class="oremove" type="button" data-oremove="' + s + '" aria-label="' + t("removePiece") + '" title="' + t("removePiece") + '">×</button></span>');
-    });
-    $("outfitLine").innerHTML = chips.join("");
-    var tot = window.RoeiaTryOnLogic ? window.RoeiaTryOnLogic.outfitTotal(state.outfit, byId) : { total: 0, count: 0 };
-    $("outfitTotal").textContent = tot.count ? t("outfitTotal").replace("{x}", fmtPrice(tot.total)) : "";
-    $("outfitLine").querySelectorAll("[data-oremove]").forEach(function (b) {
-      b.addEventListener("click", function () { removePiece(b.dataset.oremove); });
-    });
-    $("outfitLine").querySelectorAll("[data-odot]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        var parts = b.dataset.odot.split(":");
-        setOutfitPieceColor(parts[0], parts[1]);
-      });
-    });
-    var fine = window.matchMedia("(pointer:fine)").matches;
-    // v19: build the strips ONCE and update classes in place after
-    // that. Rebuilding innerHTML on every hover preview removed the
-    // hovered button mid-press — Chrome then dropped the pointerdown
-    // entirely, so cross-section adds showed a preview chip but never
-    // committed (total excluded the piece, it flew back on leave).
-    // Stable buttons keep pointerdown/up, arrows and scroll intact.
-    var stripsEl = $("outfitStrips");
-    var needBuild = !stripsEl.dataset.built || stripsEl.dataset.lang !== state.lang;
-    if (!needBuild) {
-      stripsEl.querySelectorAll("[data-piece]").forEach(function (b) {
-        var sl = b.dataset.slot, id = b.dataset.piece;
-        b.classList.toggle("worn", !!(shown[sl] && shown[sl].id === id));
-        b.classList.toggle("committed", !!(state.outfit[sl] && state.outfit[sl].id === id));
-        b.classList.toggle("previewing", !!(state.outfitPreview && state.outfitPreview[sl] && state.outfitPreview[sl].id === id && !(state.outfit[sl] && state.outfit[sl].id === id)));
-      });
-      stripsEl.querySelectorAll("[data-ghost]").forEach(function (g) {
-        g.style.display = shown[g.dataset.ghost] ? "none" : "";
-      });
-    }
-    var savedScroll = {};
-    if (needBuild) {
-    stripsEl.querySelectorAll(".slot-strip").forEach(function (st) { savedScroll[st.dataset.strip] = st.scrollLeft; });
-    stripsEl.innerHTML = ["clothing", "caps", "shoes", "bags"].map(function (s) {
-      var btns = catProducts(s).map(function (p) {
-        var wornPiece = shown[s] && shown[s].id === p.id;
-        var committed = state.outfit[s] && state.outfit[s].id === p.id;
-        // v18: sold-out pieces stay dressable for preview but are
-        // badged — the cart payload skips them, so say so up front.
-        var soldOut = p.stock === "out";
-        return '<button class="slot-piece' + (wornPiece ? " worn" : "") + (committed ? " committed" : "") + (soldOut ? " soldout" : "") + '" type="button" data-slot="' + s + '" data-piece="' + p.id + '" title="' + pName(p) + (soldOut ? " — " + t("stockOut") : "") + '" aria-label="' + pName(p) + '">' +
-          '<img src="' + p.photo + '" alt="" loading="lazy" draggable="false">' + (soldOut ? '<span class="slot-soldout">' + t("stockOut") + "</span>" : "") + "</button>";
-      }).join("");
-      var ghost = '<span class="slot-ghost" data-ghost="' + s + '"' + (shown[s] ? ' style="display:none"' : "") + ">" + t("pickPiece") + "</span>";
-      return '<div class="slot-row"><span class="slot-label">' + t(SECTION_LABEL[s]) + '</span><div class="slot-wrap">' +
-        '<button class="slot-arrow prev" type="button" data-strip-prev="' + s + '" aria-label="' + t("prevLabel") + '"><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
-        '<div class="slot-strip" data-strip="' + s + '">' + ghost + btns + "</div>" +
-        '<button class="slot-arrow next" type="button" data-strip-next="' + s + '" aria-label="' + t("nextLabel") + '"><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
-        "</div></div>";
-    }).join("");
-    stripsEl.dataset.built = "1"; stripsEl.dataset.lang = state.lang;
-    stripsEl.querySelectorAll(".slot-strip").forEach(function (st) {
-      if (savedScroll[st.dataset.strip]) st.scrollLeft = savedScroll[st.dataset.strip];
-    });
-    }
-    $("outfitStrips").querySelectorAll("[data-piece]").forEach(function (b) {
-      var p = byId(b.dataset.piece);
-      // v19: commit is DELEGATED (below), not per-button. Hover
-      // previews rebuild the strips between pointerdown and
-      // pointerup, replacing the pressed button — a per-button click
-      // then never fires, so cross-section adds (e.g. jacket from the
-      // boot dialog) showed a preview chip but never committed: the
-      // outfit total excluded the piece and it flew back to its slot
-      // on mouseleave.
-      if (fine && !b.dataset.hoverBound) { b.dataset.hoverBound = "1"; b.addEventListener("mouseenter", function () {
-        $("outfitStrips").querySelectorAll(".slot-piece.previewing").forEach(function (x) { x.classList.remove("previewing"); });
-        b.classList.add("previewing");
-        previewPiece(b.dataset.slot, p);
-      }); }
-    });
-    // v19 delegated piece commit: record the pressed piece on
-    // pointerdown (stable container), commit on pointerup by piece
-    // id — immune to strip rebuilds mid-gesture. Keyboard clicks
-    // (detail 0) commit directly; a timestamp guard prevents the
-    // pointerup+click pair from double-committing.
-    if (!$("outfitStrips").dataset.commitBound) {
-      $("outfitStrips").dataset.commitBound = "1";
-      var downPiece = null, lastCommitAt = 0, lastCommitId = null;
-      var doCommit = function (slot, id) {
-        var now = Date.now();
-        if (id === lastCommitId && now - lastCommitAt < 400) return;
-        lastCommitAt = now; lastCommitId = id;
-        var p = byId(id);
-        if (p) commitPiece(slot, p);
-      };
-      $("outfitStrips").addEventListener("pointerdown", function (e) {
-        var b = e.target.closest && e.target.closest("[data-piece]");
-        downPiece = b ? { slot: b.dataset.slot, id: b.dataset.piece, x: e.clientX, y: e.clientY } : null;
-      });
-      // pointerup on window: a layout shift between down and up
-      // (preview chip growth) must not lose the commit.
-      window.addEventListener("pointerup", function (e) {
-        if (!downPiece) return;
-        var d = downPiece; downPiece = null;
-        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 6) return; // drag-scroll, not a tap
-        var b = e.target.closest && e.target.closest("[data-piece]");
-        if (b && b.dataset.piece !== d.id) return; // slid onto another piece
-        doCommit(d.slot, d.id);
-      });
-      $("outfitStrips").addEventListener("pointercancel", function () { downPiece = null; });
-      $("outfitStrips").addEventListener("click", function (e) {
-        if (e.detail !== 0) return; // pointer path handled above
-        var b = e.target.closest && e.target.closest("[data-piece]");
-        if (b) doCommit(b.dataset.slot, b.dataset.piece);
-      });
-    }
-    // v17 strip scroll affordances: edge arrows + drag-scroll. Arrow
-    // handling is DELEGATED from the stable container on pointerdown:
-    // hover previews rebuild the strips mid-gesture, which orphaned
-    // per-button click handlers (down/up on different elements never
-    // produce a button click) — that is why far thumbnails were hard
-    // to reach. Paging is by thumbnail index via scrollIntoView,
-    // immune to RTL scrollLeft sign conventions.
-    if (!$("outfitStrips").dataset.arrowsBound) {
-      $("outfitStrips").dataset.arrowsBound = "1";
-      var pageStrip = function (b) {
-        var s = b.dataset.stripPrev || b.dataset.stripNext;
-        var strip = $("outfitStrips").querySelector('[data-strip="' + s + '"]');
-        if (!strip) return;
-        var dir = b.dataset.stripPrev ? -1 : 1;
-        var btns = Array.prototype.slice.call(strip.querySelectorAll("[data-piece]"));
-        if (!btns.length) return;
-        var sr = strip.getBoundingClientRect();
-        var vis = btns.filter(function (x) {
-          var r = x.getBoundingClientRect();
-          return r.left >= sr.left - 2 && r.right <= sr.right + 2;
-        });
-        // Instant paging computed from rects (smooth scrolling is
-        // cancelled by strip rebuilds on hover previews; rect math is
-        // also immune to RTL scrollLeft sign conventions).
-        var target, tr, shift;
-        if (dir > 0) {
-          var lastVis = vis.length ? vis[vis.length - 1] : btns[0];
-          target = btns[Math.min(btns.length - 1, btns.indexOf(lastVis) + 3)];
-          tr = target.getBoundingClientRect();
-          shift = (sr.right - 4) - tr.right;
-        } else {
-          var firstVis = vis.length ? vis[0] : btns[btns.length - 1];
-          target = btns[Math.max(0, btns.indexOf(firstVis) - 3)];
-          tr = target.getBoundingClientRect();
-          shift = (sr.left + 4) - tr.left;
-        }
-        strip.scrollLeft = strip.scrollLeft - shift;
-      };
-      var lastArrowAt = 0;
-      $("outfitStrips").addEventListener("pointerdown", function (e) {
-        var b = e.target.closest && e.target.closest("[data-strip-prev],[data-strip-next]");
-        if (!b) return;
-        lastArrowAt = Date.now();
-        pageStrip(b);
-      });
-      $("outfitStrips").addEventListener("click", function (e) {
-        var b = e.target.closest && e.target.closest("[data-strip-prev],[data-strip-next]");
-        if (!b || Date.now() - lastArrowAt < 400) return; // keyboard path only
-        pageStrip(b);
-      });
-    }
-    $("outfitStrips").querySelectorAll(".slot-strip").forEach(function (strip) {
-      if (strip.dataset.dragBound) return;
-      strip.dataset.dragBound = "1";
-      var drag = null;
-      strip.addEventListener("pointerdown", function (e) {
-        if (e.pointerType !== "mouse") return;
-        drag = { x: e.clientX, left: strip.scrollLeft, moved: false };
-      });
-      strip.addEventListener("pointermove", function (e) {
-        if (!drag) return;
-        var dx = e.clientX - drag.x;
-        if (Math.abs(dx) > 6) {
-          drag.moved = true;
-          var rtl = document.documentElement.dir === "rtl";
-          strip.scrollLeft = drag.left + (rtl ? dx : -dx);
-        }
-      });
-      strip.addEventListener("pointerup", function () {
-        if (drag && drag.moved) {
-          var suppress = function (ev) { ev.stopPropagation(); ev.preventDefault(); strip.removeEventListener("click", suppress, true); };
-          strip.addEventListener("click", suppress, true);
-          setTimeout(function () { strip.removeEventListener("click", suppress, true); }, 250);
-        }
-        drag = null;
-      });
-      strip.addEventListener("pointercancel", function () { drag = null; });
-    });
-    // Revert listener lives on the stable container (strips are rebuilt
-    // on every dress, which would orphan per-strip listeners).
-    if (fine && !$("outfitStrips").dataset.revertBound) {
-      $("outfitStrips").dataset.revertBound = "1";
-      $("outfitStrips").addEventListener("mouseleave", revertPreview);
-    }
-    var any = ["clothing", "caps", "shoes", "bags"].some(function (s) { return state.outfit[s]; });
-    $("addOutfitBtn").disabled = !any;
-  }
-  $("addOutfitBtn").addEventListener("click", function () {
-    var payload = window.RoeiaTryOnLogic.outfitCartPayload(state.outfit, byId, function (p) {
-      var r = recommendedFor(p);
-      return (r && r.available) || firstAvailableSize(p);
-    });
-    if (!payload.lines.length) return;
-    payload.lines.forEach(function (line) { addToCart(byId(line.id), line.color, line.size, line.qty); });
-    // v18: never drop a piece silently (sold-out k12 vanished from the
-    // cart while the total counted it).
-    toast(payload.skipped.length ? t("outfitAddedPartial") : t("outfitAdded"));
-    $("cartBtn").click();
-  });
-  var SIZE_ORDER = ["S", "M", "L", "XL", "XXL"];
-  function sizeIndex(p, s) {
-    if (p.cat === "shoes") return parseInt(s, 10) || 0;
-    var i = SIZE_ORDER.indexOf(s);
-    return i >= 0 ? i : 0;
-  }
-  function nearestSize(p, targetIdx, availableOnly) {
-    var best = null, bestD = Infinity;
-    p.sizes.forEach(function (s) {
-      if (availableOnly && p.soldOut.indexOf(s) >= 0) return;
-      var d = Math.abs(sizeIndex(p, s) - targetIdx);
-      if (d < bestD) { bestD = d; best = s; }
-    });
-    return best;
-  }
-  /* Recommended size for a product from the visitor's measurements:
-     { size: nearest size the product offers, available: nearest in stock,
-       rec: raw recommendation } or null when measurements are unknown. */
-  function recommendedFor(p) {
-    if (!state.tryon.measKnown || !window.RoeiaTryOnLogic) return null;
-    var rec = window.RoeiaTryOnLogic.recommendSizes(window.RoeiaTryOnLogic.computeBodyParams(state.tryon.meas));
-    var targetIdx;
-    if (p.cat === "clothing") targetIdx = SIZE_ORDER.indexOf(rec.jacket);
-    else if (p.cat === "shoes") targetIdx = rec.shoeEU;
-    else return { size: p.sizes[0], available: p.sizes[0], rec: rec };
-    return { size: nearestSize(p, targetIdx, false), available: nearestSize(p, targetIdx, true), rec: rec };
-  }
-  function setViewMode(mode) { state.detail.viewMode = mode;
-    if (mode === "tryon") {
-      state.tryon.measKnown = true; saveTryon();
-      // Entering try-on activates the size recommendation right away
-      // (unless the visitor already picked a size manually).
-      var p = detailProduct();
-      var sel = p && state.selections[p.id];
-      if (p && !(sel && sel.manual)) {
-        var r = recommendedFor(p);
-        if (r && r.available) state.detail.size = r.available;
-      }
-    }
-    renderDetail();
-  }
-  function fmtDec(n) {
-    var s = String(n);
-    return fmtNum(state.lang === "ar" ? s.replace(".", "٫") : s);
-  }
-  function renderTryonPanel() {
-    var p = detailProduct(); if (!p) return;
-    var tryonMode = state.detail.viewMode === "tryon";
-    document.querySelector(".detail-sheet").classList.toggle("tryon-mode", tryonMode);
-    $("tryonPanel").hidden = !tryonMode;
-    var tabP = $("viewTabProduct"), tabT = $("viewTabTryOn");
-    tabP.classList.toggle("active", !tryonMode); tabP.setAttribute("aria-selected", tryonMode ? "false" : "true");
-    tabT.classList.toggle("active", tryonMode); tabT.setAttribute("aria-selected", tryonMode ? "true" : "false");
-    if (!tryonMode) return;
-    renderOutfitUI();
-    var m = state.tryon.meas;
-    // Presets
-    var presets = [
-      { label: t("presetSlim"), heightCm: 172, weightKg: 58 },
-      { label: t("presetAvg"), heightCm: 175, weightKg: 78 },
-      { label: t("presetFull"), heightCm: 175, weightKg: 112 }
-    ];
-    $("measPresets").innerHTML = presets.map(function (pr, i) {
-      var on = m.heightCm === pr.heightCm && m.weightKg === pr.weightKg;
-      return '<button class="preset-chip' + (on ? " active" : "") + '" type="button" data-preset="' + i + '">' + pr.label + "</button>";
-    }).join("");
-    $("measPresets").querySelectorAll("[data-preset]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        var pr = presets[+b.dataset.preset];
-        state.tryon.meas.heightCm = pr.heightCm;
-        state.tryon.meas.weightKg = pr.weightKg;
-        onMeasChange();
-      });
-    });
-    // Sliders + live value bubbles with units (v17)
-    $("tryHRange").value = m.heightCm; $("tryHVal").textContent = fmtNum(m.heightCm) + " " + t("cmUnit");
-    $("tryWRange").value = m.weightKg; $("tryWVal").textContent = fmtNum(m.weightKg) + " " + t("kgUnit");
-    $("tryChestOn").checked = m.chestCm != null;
-    $("tryChestField").hidden = m.chestCm == null;
-    if (m.chestCm != null) { $("tryCRange").value = m.chestCm; $("tryCVal").textContent = fmtNum(m.chestCm) + " " + t("cmUnit"); }
-    $("tryWaistOn").checked = m.waistCm != null;
-    $("tryWaistField").hidden = m.waistCm == null;
-    if (m.waistCm != null) { $("tryWaRange").value = m.waistCm; $("tryWaVal").textContent = fmtNum(m.waistCm) + " " + t("cmUnit"); }
-    // Recommendation card
-    var r = recommendedFor(p);
-    var big = "";
-    if (r) {
-      if (p.cat === "clothing") big = t("recJacket").replace("{x}", r.size);
-      else if (p.cat === "shoes") big = t("recShoe").replace("{x}", fmtNum(r.size));
-      else if (p.cat === "bags") big = t("recBag").replace("{x}", t(r.rec.bagSize === "small" ? "bagSmall" : r.rec.bagSize === "large" ? "bagLarge" : "bagMedium"));
-      else big = t("recCap");
-      $("recSub").textContent = t("recSub")
-        .replace("{c}", fmtNum(r.rec.chestCm)).replace("{w}", fmtNum(r.rec.waistCm)).replace("{b}", fmtDec(r.rec.bmi));
-      $("recWhy").textContent = m.chestCm != null
-        ? t("recWhyMeasured").replace("{c}", fmtNum(m.chestCm))
-        : t("recWhyEst");
-    }
-    $("recBig").textContent = big;
-  }
-  function onMeasChange() {
-    state.tryon.measKnown = true;
-    saveTryon();
-    if (window.RoeiaTryOn) window.RoeiaTryOn.setMeasurements(state.tryon.meas);
-    var p = detailProduct();
-    if (p) {
-      var sel = state.selections[p.id];
-      if (!sel || !sel.manual) {
-        var r = recommendedFor(p);
-        if (r && r.available) { state.detail.size = r.available; saveSelection(); }
-      }
-    }
-    renderDetail();
-  }
-  $("viewTabProduct").addEventListener("click", function () { setViewMode("product"); });
-  $("viewTabTryOn").addEventListener("click", function () { setViewMode("tryon"); });
-  $("tryHRange").addEventListener("input", function () { state.tryon.meas.heightCm = +this.value; onMeasChange(); });
-  $("tryWRange").addEventListener("input", function () { state.tryon.meas.weightKg = +this.value; onMeasChange(); });
-  $("tryCRange").addEventListener("input", function () { state.tryon.meas.chestCm = +this.value; onMeasChange(); });
-  $("tryWaRange").addEventListener("input", function () { state.tryon.meas.waistCm = +this.value; onMeasChange(); });
-  $("tryChestOn").addEventListener("change", function () {
-    state.tryon.meas.chestCm = this.checked ? (+$("tryCRange").value || 102) : null;
-    onMeasChange();
-  });
-  $("tryWaistOn").addEventListener("change", function () {
-    state.tryon.meas.waistCm = this.checked ? (+$("tryWaRange").value || 88) : null;
-    onMeasChange();
-  });
-  $("tryReset").addEventListener("click", function () {
-    state.tryon.meas = Object.assign({}, TRYON_DEFAULT);
-    onMeasChange();
-  });
-
   /* ---------------- Detail modal ---------------- */
   /* The 3D viewer module loads async; a show() requested before it registers
      is queued and executed on registration (viewer3d.js calls
@@ -1495,9 +1006,7 @@
     if (sel && p.sizes.indexOf(sel.size) >= 0 && p.soldOut.indexOf(sel.size) < 0) {
       state.detail.size = sel.size;
     } else {
-      // No session choice yet: the try-on recommendation wins when known.
-      var r = recommendedFor(p);
-      state.detail.size = (r && r.available) || firstAvailableSize(p);
+      state.detail.size = firstAvailableSize(p);
     }
     state.detail.qty = 1;
   }
@@ -1513,7 +1022,6 @@
     var p = byId(id); if (!p) return;
     state.detail.list = (list && list.length ? list : catProducts(p.cat)).slice();
     state.detail.index = Math.max(0, state.detail.list.findIndex(function (x) { return x.id === id; }));
-    state.detail.viewMode = "product"; // every open starts on the product view
     applySelection(p);
     $("sizeError").hidden = true;
     renderDetail();
@@ -1526,10 +1034,7 @@
     $("detailOverlay").hidden = true;
     document.body.style.overflow = "";
     pendingViewerShow = null;
-    pendingTryOnShow = null;
-    state.outfitPreview = null;
     if (window.RoeiaViewer) window.RoeiaViewer.hide();
-    if (window.RoeiaTryOn) window.RoeiaTryOn.hide(); else $("detailTryOn").hidden = true;
     syncOverlayChrome();
     if (!walking) setCamToStation(state.view); // stay exactly where we were
   }
@@ -1551,21 +1056,12 @@
     $("detailArt").innerHTML = visualHTML(p, state.detail.color, "detail");
     // Real 3D model layer (every product): photo stays underneath as the
     // loading backdrop and as the silent fallback if WebGL/model fails.
-    // In try-on mode the human viewer owns the visual instead; the two
-    // viewers share the selected color through state.detail.color.
-    if (state.detail.viewMode === "tryon") {
+    if (p.model) {
+      requestViewerShow(p, state.detail.color);
+    } else {
       pendingViewerShow = null;
-      if (window.RoeiaViewer) window.RoeiaViewer.hide(); else $("detail3d").hidden = true;
-      syncMainToOutfit(); requestTryOnShow(p, state.detail.color); } else {
-      pendingTryOnShow = null;
-      if (window.RoeiaTryOn) window.RoeiaTryOn.hide(); else $("detailTryOn").hidden = true;
-      if (p.model) {
-        requestViewerShow(p, state.detail.color);
-      } else {
-        pendingViewerShow = null;
-        if (window.RoeiaViewer) window.RoeiaViewer.hide();
-        else $("detail3d").hidden = true;
-      }
+      if (window.RoeiaViewer) window.RoeiaViewer.hide();
+      else $("detail3d").hidden = true;
     }
     $("detailName").textContent = displayName(p, state.detail.color);
     syncDetailNav();
@@ -1582,18 +1078,15 @@
     $("detailSwatches").querySelectorAll("[data-swatch]").forEach(function (b) {
       b.addEventListener("click", function () { state.detail.color = b.dataset.swatch; saveSelection(); renderDetail(); });
     });
-    var rec = recommendedFor(p);
     $("detailSizes").innerHTML = p.sizes.map(function (s) {
       var out = p.soldOut.indexOf(s) >= 0;
-      var isRec = rec && s === rec.size;
-      return '<button class="size-pill' + (s === state.detail.size ? " active" : "") + (isRec ? " recommended" : "") + '" type="button" data-size="' + s + '"' + (out ? " disabled" : "") + ">" + sizeLabel(s) + (isRec ? '<span class="rec-badge">' + t("recBadge") + "</span>" : "") + "</button>";
+      return '<button class="size-pill' + (s === state.detail.size ? " active" : "") + '" type="button" data-size="' + s + '"' + (out ? " disabled" : "") + ">" + sizeLabel(s) + "</button>";
     }).join("");
     $("detailSizes").querySelectorAll("[data-size]").forEach(function (b) {
       b.addEventListener("click", function () {
         state.detail.size = b.dataset.size; saveSelection(true); $("sizeError").hidden = true; renderDetail();
       });
     });
-    renderTryonPanel();
     $("qtyValue").textContent = fmtNum(state.detail.qty);
     $("detailCounter").textContent = fmtNum(String(state.detail.index + 1).padStart(2, "0")) + " / " + fmtNum(String(state.detail.list.length).padStart(2, "0"));
     var heart = $("detailHeart");
