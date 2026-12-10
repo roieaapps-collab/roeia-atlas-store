@@ -355,6 +355,132 @@
       profile: [[0.05,0.138,0.250,0.250],[0.10,0.138,0.250,0.249],[0.15,0.132,0.250,0.249],[0.20,0.131,0.252,0.247],[0.25,0.124,0.259,0.240],[0.30,0.112,0.267,0.233],[0.35,0.098,0.432,0.067]] }
   };
 
+  // v25 measured leg profile (base space, right leg, trousers incl.):
+  // [y, cx, cz, halfW, halfD, maxR] per 20mm band from human.gltf
+  // verts. The v24 shaft ellipse (anchor halfW+4mm / halfD+5mm) sat
+  // INSIDE the leg's back-lateral radius by up to 12mm at ankle
+  // height — the trouser drape was geometric, not a tuning miss.
+  // v25 shaft targets come from this profile + 8mm with a diagonal
+  // floor, so the shaft envelops the leg by construction and no
+  // leg tuck is needed.
+  var LEG_PROFILE = [
+    [0.08, 0.149, -0.051, 0.061, 0.101, 0.101], [0.10, 0.145, -0.060, 0.065, 0.091, 0.092],
+    [0.12, 0.142, -0.070, 0.067, 0.082, 0.086], [0.14, 0.139, -0.070, 0.069, 0.081, 0.088],
+    [0.16, 0.141, -0.071, 0.074, 0.081, 0.086], [0.18, 0.142, -0.070, 0.077, 0.081, 0.083],
+    [0.20, 0.143, -0.068, 0.077, 0.082, 0.085], [0.22, 0.142, -0.068, 0.079, 0.082, 0.086],
+    [0.24, 0.142, -0.069, 0.079, 0.081, 0.086], [0.26, 0.141, -0.068, 0.079, 0.082, 0.087],
+    [0.28, 0.140, -0.068, 0.077, 0.083, 0.089], [0.30, 0.138, -0.068, 0.076, 0.085, 0.090],
+    [0.32, 0.139, -0.069, 0.077, 0.085, 0.090], [0.34, 0.139, -0.067, 0.078, 0.086, 0.090],
+    [0.36, 0.139, -0.064, 0.078, 0.089, 0.091], [0.38, 0.138, -0.062, 0.078, 0.091, 0.092],
+    [0.40, 0.138, -0.057, 0.077, 0.091, 0.092], [0.44, 0.134, -0.051, 0.075, 0.094, 0.095],
+    [0.48, 0.129, -0.043, 0.078, 0.095, 0.097], [0.50, 0.125, -0.038, 0.077, 0.095, 0.098]
+  ];
+  // Morphed leg profile at world height yw: profile sample points are
+  // pushed through morphVertex (same anti-drift pattern as anchors),
+  // so targets can never drift from the rendered leg.
+  function legProfileAt(p, yw) {
+    var prof = LEG_PROFILE;
+    // find base y whose morphed y is yw (yOf is monotonic; invert by scan)
+    var yb = prof[0][0];
+    for (var i = 0; i < prof.length; i++) { if (yOf(prof[i][0], p) <= yw) yb = prof[i][0]; }
+    function sample(row) {
+      var c = morphVertex(row[1], row[0], row[2], p);
+      var lx = morphVertex(row[1] - row[3], row[0], row[2], p);
+      var rx = morphVertex(row[1] + row[3], row[0], row[2], p);
+      var bz = morphVertex(row[1], row[0], row[2] - row[4], p);
+      var fz = morphVertex(row[1], row[0], row[2] + row[4], p);
+      var dg = morphVertex(row[1] + row[5] * 0.7071, row[0], row[2] - row[5] * 0.7071, p);
+      return {
+        cx: c[0], cz: c[2],
+        halfW: (rx[0] - lx[0]) / 2, halfD: (fz[2] - bz[2]) / 2,
+        maxR: Math.hypot(dg[0] - c[0], dg[2] - c[2])
+      };
+    }
+    var lo = prof[0], hi = prof[prof.length - 1];
+    for (var j = 1; j < prof.length; j++) {
+      if (prof[j][0] >= yb) { hi = prof[j]; lo = prof[j - 1]; break; }
+    }
+    var sLo = sample(lo), sHi = sample(hi);
+    var yLo = yOf(lo[0], p), yHi = yOf(hi[0], p);
+    var k = clamp((yw - yLo) / Math.max(1e-6, yHi - yLo), 0, 1);
+    return {
+      cx: mix(sLo.cx, sHi.cx, k), cz: mix(sLo.cz, sHi.cz, k),
+      halfW: mix(sLo.halfW, sHi.halfW, k), halfD: mix(sLo.halfD, sHi.halfD, k),
+      maxR: mix(sLo.maxR, sHi.maxR, k)
+    };
+  }
+  // v25 measured leg sector radii (base space, right leg): per
+  // 20mm band, 16 sectors (k*22.5deg, 0 = lateral +x, CCW toward
+  // front +z). Shaft shaping targets sector radius + 8mm per
+  // vertex angle, so the shaft hugs the trouser leg and envelops
+  // it in every sector (0 = no verts in band, interpolated).
+  var LEG_SECTORS = [
+    [0.08, 0.059, 0.074, 0.099, 0.101, 0.082, 0.059, 0.049, 0.058, 0.061, 0.080, 0.094, 0.101, 0.099, 0.091, 0.074, 0.064],
+    [0.10, 0.065, 0.071, 0.090, 0.092, 0.077, 0.056, 0.054, 0.065, 0.066, 0.072, 0.087, 0.091, 0.091, 0.084, 0.068, 0.065],
+    [0.12, 0.070, 0.079, 0.086, 0.085, 0.077, 0.066, 0.064, 0.068, 0.067, 0.071, 0.077, 0.082, 0.082, 0.080, 0.072, 0.000],
+    [0.14, 0.070, 0.080, 0.088, 0.086, 0.075, 0.063, 0.061, 0.070, 0.066, 0.069, 0.072, 0.081, 0.083, 0.081, 0.074, 0.069],
+    [0.16, 0.076, 0.085, 0.086, 0.083, 0.078, 0.069, 0.070, 0.075, 0.071, 0.070, 0.075, 0.081, 0.081, 0.080, 0.070, 0.068],
+    [0.18, 0.079, 0.083, 0.082, 0.081, 0.079, 0.000, 0.074, 0.077, 0.072, 0.072, 0.077, 0.081, 0.081, 0.079, 0.072, 0.070],
+    [0.20, 0.080, 0.080, 0.083, 0.085, 0.079, 0.068, 0.076, 0.079, 0.077, 0.075, 0.080, 0.082, 0.082, 0.075, 0.072, 0.075],
+    [0.22, 0.080, 0.080, 0.086, 0.086, 0.072, 0.068, 0.074, 0.080, 0.078, 0.075, 0.080, 0.082, 0.082, 0.078, 0.073, 0.000],
+    [0.24, 0.079, 0.080, 0.085, 0.086, 0.070, 0.068, 0.075, 0.080, 0.078, 0.000, 0.079, 0.081, 0.081, 0.078, 0.076, 0.079],
+    [0.26, 0.079, 0.077, 0.086, 0.087, 0.072, 0.068, 0.077, 0.079, 0.077, 0.078, 0.081, 0.083, 0.082, 0.080, 0.078, 0.078],
+    [0.28, 0.077, 0.079, 0.089, 0.088, 0.073, 0.068, 0.075, 0.077, 0.077, 0.079, 0.083, 0.083, 0.084, 0.083, 0.080, 0.080],
+    [0.30, 0.077, 0.081, 0.090, 0.088, 0.076, 0.068, 0.074, 0.076, 0.077, 0.080, 0.085, 0.085, 0.085, 0.085, 0.084, 0.000]
+  ];
+  function sectorRadiusBase(yb, theta) {
+    var prof = LEG_SECTORS;
+    var lo = prof[0], hi = prof[prof.length - 1];
+    for (var j = 1; j < prof.length; j++) {
+      if (prof[j][0] >= yb) { hi = prof[j]; lo = prof[j - 1]; break; }
+    }
+    function rowR(row, th) {
+      var u = ((th % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) / (Math.PI * 2) * 16;
+      var k0 = Math.floor(u) % 16, k1 = (k0 + 1) % 16, fr = u - Math.floor(u);
+      function val(k) {
+        if (row[1 + k] > 0) return row[1 + k];
+        // missing sector: nearest present neighbor
+        for (var d = 1; d < 8; d++) {
+          if (row[1 + ((k + d) % 16)] > 0) return row[1 + ((k + d) % 16)];
+          if (row[1 + ((k - d + 16) % 16)] > 0) return row[1 + ((k - d + 16) % 16)];
+        }
+        return 0.08;
+      }
+      return mix(val(k0), val(k1), fr);
+    }
+    var k = clamp((yb - lo[0]) / Math.max(1e-6, hi[0] - lo[0]), 0, 1);
+    return mix(rowR(lo, theta), rowR(hi, theta), k);
+  }
+  // Morphed leg sector radius at world height yw and world angle
+  // theta (0 = lateral +x for the right leg, CCW toward front +z).
+  // center = [cx, cz] world measurement center (default: profile
+  // center; shaft shaping passes the ankle-joint shaft center so
+  // targets are radii from the shaft axis itself).
+  var _baseParams = null;
+  function legSectorAt(p, yw, theta, center) {
+    var yb = LEG_SECTORS[0][0];
+    for (var i = 0; i < LEG_SECTORS.length; i++) { if (yOf(LEG_SECTORS[i][0], p) <= yw) yb = LEG_SECTORS[i][0]; }
+    var pr = legProfileAt(p, yw);
+    var rB = sectorRadiusBase(yb, theta);
+    if (!_baseParams) _baseParams = computeBodyParams({ heightCm: BASE.heightCm, weightKg: BASE.weightKg });
+    var cB = legProfileAt(_baseParams, yb);
+    var pt = morphVertex(cB.cx + rB * Math.cos(theta), yb, cB.cz + rB * Math.sin(theta), p);
+    var ccx = center ? center[0] : pr.cx, ccz = center ? center[1] : pr.cz;
+    return Math.hypot(pt[0] - ccx, pt[2] - ccz);
+  }
+  // Shaft target half-extents at world height yw (reporting/tests):
+  // sector radii + 8mm from the shaft center.
+  function shaftTargetAt(p, yw, center) {
+    var pr = legProfileAt(p, yw);
+    var maxR = 0;
+    for (var k = 0; k < 16; k++) maxR = Math.max(maxR, legSectorAt(p, yw, k * Math.PI / 8, center));
+    return {
+      halfW: Math.max(legSectorAt(p, yw, 0, center), legSectorAt(p, yw, Math.PI, center)) + 0.008,
+      halfD: Math.max(legSectorAt(p, yw, Math.PI / 2, center), legSectorAt(p, yw, Math.PI * 1.5, center)) + 0.008,
+      legHalfW: pr.halfW, legHalfD: pr.halfD, legMaxR: maxR, cx: pr.cx, cz: pr.cz
+    };
+  }
+
   // Leg half-width/depth at world height yw (ankle-to-calf blend).
   function legHalfWAt(fit, yw) {
     return mix(fit.ankleHalfW, fit.calfHalfW, smoothstep(fit.ankleYw, fit.calfYw, yw));
@@ -465,16 +591,22 @@
       ankleHalfW: A.ankleW / 2, calfHalfW: A.calfW / 2,
       ankleHalfD: A.ankleD / 2, calfHalfD: A.calfD / 2,
       ankleYw: A.ankleY, calfYw: A.calfY,
-      // v21: tighter shaft hug (was 6/7mm) + legTuck narrows the
-      // trouser so the shaft reads as hugging, not standing loose.
-      easeW: 0.004, easeD: (f.easeD != null ? f.easeD : 0.005),
+      // v25: shaft targets from the measured leg profile + 8mm
+      // (shaftTargetAt) — the shaft envelops the trouser leg by
+      // construction; no leg tuck. easeW/easeD kept as the nominal
+      // ease for reporting/tests.
+      easeW: 0.008, easeD: 0.008, p: p,
       posR: posR, posL: posL,
       toeZ: posR[2] + (len / 2) * axis.z, heelZ: posR[2] - (len / 2) * axis.z,
       soleY: cy - f.targetH * sy / 2, shaftR: shaftR
     };
     fit.shaftTopYw = f.targetH * len;
-    fit.shaftTopHalfW = Math.min(legHalfWAt(fit, fit.shaftTopYw) + fit.easeW, fit.calfHalfW + 0.006);
-    fit.shaftAnkleHalfW = legHalfWAt(fit, fit.ankleYw) + fit.easeW;
+    var stTop = shaftTargetAt(p, fit.shaftTopYw);
+    fit.shaftTopHalfW = stTop.halfW;
+    fit.shaftTopHalfD = stTop.halfD;
+    var stAnk = shaftTargetAt(p, fit.ankleYw);
+    fit.shaftAnkleHalfW = stAnk.halfW;
+    fit.shaftAnkleHalfD = stAnk.halfD;
     return fit;
   }
 
@@ -535,23 +667,28 @@
     if (ws > 0) {
       var yw = yn2 * fit.len;
       var prof = shaftProfileAt(f, yn);
-      var tHW = Math.min(legHalfWAt(fit, yw) + fit.easeW, fit.calfHalfW + 0.006);
-      // v21: below ankle height the shaft silhouette must still cover
-      // the heel width so the brown heel reads as part of the boot.
-      if (yw < fit.ankleYw) tHW = Math.max(tHW, fit.heelHalfW - 0.004);
-      var tHD = legHalfDAt(fit, yw) + fit.easeD;
-      var kx = clamp((tHW / fit.sx) / prof[1] / heelMix, 0.55, 3.20);
-      x = x * mix(1, kx, ws) + fit.shaftCxNorm * ws;
-      // v22 silhouette cap: verts beyond the measured shaft profile
-      // overshot the target width by up to 16mm mid-shaft (profile
-      // is a center-section measure), breaking width continuity
-      // with the heel block. Cap the shaped silhouette at tHW.
-      var capX = (tHW + 0.0015) / fit.sx;
-      var cxS = fit.shaftCxNorm * ws;
-      x = cxS + clamp(x - cxS, -capX, capX);
-      var zc = prof[2] - 0.5;
-      var kz = clamp((tHD / fit.sz) / prof[3], 0.55, 3.20);
-      z = zc + (z - zc) * mix(1, kz, ws) + (fit.shaftZNudge / fit.sz) * ws;
+      // v25 angular shaft targeting: outer-wall verts are set to
+      // the measured leg sector radius + 8mm at their own angle,
+      // around the ankle-joint shaft center. The shaft envelops
+      // the trouser leg in every sector by construction (the v24
+      // ellipse sat inside the back-lateral radius by 12mm).
+      var cxS = fit.shaftCxNorm;
+      var zc0 = prof[2] - 0.5;
+      var zcS = zc0 + fit.shaftZNudge / fit.sz;
+      var dxw = x * fit.sx, dzw = (z - zc0) * fit.sz;
+      var rW = Math.hypot(dxw, dzw);
+      var theta = Math.atan2(dzw, dxw);
+      var targetR = legSectorAt(fit.p, yw, theta, fit.shaftR) + 0.008;
+      // Back wall cannot pass the shoe heel line: cap the back
+      // sector target at the heel-line distance (achilles ease
+      // narrows to ~1-5mm at the extreme back-bottom corner).
+      if (Math.sin(theta) < -0.3) targetR = Math.min(targetR, (0.5 + zcS) * fit.sz - 0.001);
+      if (yw < fit.ankleYw) targetR = Math.max(targetR, fit.heelHalfW - 0.004);
+      if (rW > 0.30 * targetR) {
+        var kR = targetR / Math.max(0.004, rW);
+        x = mix(x, cxS + x * kR, ws);
+        z = mix(z, zcS + (z - zc0) * kR, ws);
+      }
     }
     // Heel breast flattening: sole bottoms curve up at the heel
     // (breast), exposing the human sole's side wall below the breast
@@ -595,16 +732,6 @@
     return smoothstep(facts.hoodBaseT - 0.03, facts.hoodBaseT + 0.10, t)
       * (1 - smoothstep(0.17, 0.26, Math.abs(x)));
   }
-  function hoodDownPoint(x, y, z, facts, amt) {
-    var w = hoodWeight(x, y + 0.5, facts) * clamp(amt, 0, 1);
-    if (w <= 0) return [x, y, z, 0];
-    var py = facts.hoodBaseT - 0.5 + 0.015, pz = -0.01;
-    var th = -1.85 * w, cos = Math.cos(th), sin = Math.sin(th);
-    var compact = 1 - 0.08 * w;
-    var dy = y - py, dz = z - pz;
-    return [x, py + (dy * cos - dz * sin) * compact, pz + (dy * sin + dz * cos) * compact, w];
-  }
-
   // v18 cuff taper (pure): sleeve radius factor along the sleeve axis
   // (u: 0 at shoulder pivot, 1 at cuff) — cuffs hug the wrist.
   // v19 sleeve taper: the jacket tube is scaled with chest width,
@@ -833,194 +960,856 @@
     return [s * rx, py + (vx * sa + vy * ca), tz];
   }
 
-  // v23 hem tame (normalized garment space): long coats flare
-  // into horizontal fins at hip height (A-line hem stretched by
-  // the shoulder-driven scaleX). Pull hem verts below cuff level
-  // gently toward the torso half-width.
-  function hemTame(x, y, z, facts) {
-    if (!facts.hemDrop || facts.hemDrop < 0.15) return [x, y, z];
-    var t = y + 0.5;
-    // v24 decisive cap: below cuff level, hem verts may not exceed
-    // torso half-width + 0.02 (normalized) — excess folds back at
-    // 25% so the A-line reads as a gentle skirt, never horizontal
-    // hip fins. v23's flat 10% pull left the fins standing.
-    var band = smoothstep(facts.cuffT - 0.02, facts.cuffT - 0.20, t);
-    if (band <= 0) return [x, y, z];
-    var capX = facts.torsoW / 2 - 0.01;
-    var ax = Math.abs(x);
-    var nx = x;
-    if (ax > capX) nx = Math.sign(x) * mix(ax, capX + (ax - capX) * 0.15, band);
-    return [nx, y, z * (1 - 0.10 * band * smoothstep(capX, capX + 0.05, ax))];
-  }
-
   // v20 yoke factor (pure): 1 on the shoulder/chest yoke band
   // (upper torso, inside the armholes), 0 on sleeves/hem. Weights
   // the try-on dark-texel lift so the yoke matches the product
   // view's slate without washing the sleeve panels.
-  // v20 shoulder clearance: world-meter lift the jacket's shoulder
-  // slope (at facts.shoulderTopT) needs so it rests ABOVE the human
-  // shoulder/chest volume instead of the chest bursting through it.
-  function shoulderLift(p, facts, jt) {
-    var A = p.anchors;
-    var slopeY = jt.position[1] + (facts.shoulderTopT - 0.5) * jt.scale[1];
-    // v21: decisive margin (was +0.09/cap 0.11) — v20 still let the
-    // chest show at the side seam on heavy bodies and the device
-    // read dark lobes over the shoulders.
-    return clamp((A.shoulderY + 0.13) - slopeY, 0, 0.16);
-  }
-
-  // v20 shoulder shaping (normalized garment space): raise the
-  // shoulder-slope band (centered on shoulderTopT, off-center only
-  // so the zipper strip and collar stay put) by liftN and push its
-  // front edge forward by zPushN, so the slope covers the human
-  // chest instead of the black base t-shirt showing through.
-  function shoulderShape(x, y, z, facts, liftN, zPushN) {
-    if (!liftN && !zPushN) return [x, y, z];
-    var t = y + 0.5;
-    var topT = facts.shoulderTopT;
-    // v21: wider bump reaching further down the chest so the slope
-    // covers the chest front with margin at every body.
-    var bump = smoothstep(topT - 0.30, topT - 0.10, t)
-      * (1 - smoothstep(topT + 0.12, topT + 0.24, t))
-      // Torso only: sleeve verts past the armhole must not be
-      // lifted/pushed (parka sleeve spikes).
-      * (1 - smoothstep(facts.shoulderHalf + 0.01, facts.shoulderHalf + 0.05, Math.abs(x)));
-    if (bump <= 0) return [x, y, z];
-    var side = smoothstep(0.02, 0.07, Math.abs(x));
-    var front = smoothstep(-0.04, 0.03, z);
-    // v23: push the slope's BACK edge backward too — from behind,
-    // black t-shirt triangles showed at both deltoids where the
-    // slope ended short of the deltoid back surface.
-    var back = smoothstep(0.04, -0.03, z);
-    // z push reaches the zipper strip too (chest-center poke);
-    // y lift stays off-center so the collar does not distort.
-    var zSide = 0.35 + 0.65 * side;
-    return [x, y + liftN * bump * side, z + zPushN * bump * zSide * front - zPushN * 0.8 * bump * side * back];
-  }
-
-  // v20 chest tuck (morphed human space): pull the human chest
-  // front and deltoid tops inward by amt while a jacket is worn,
-  // so the chest never bursts through the jacket's shoulder slope
-  // or recessed zipper bands (parka/puffer center-chest poke).
-  // Invisible in practice: the tucked region sits under the jacket.
-  function chestTuck(x, y, z, p, amt) {
-    if (!amt) return [x, y, z];
-    var A = p.anchors;
-    // v21 decisive tuck: the tucked region is fully covered by the
-    // jacket (torso + deltoids), so shrinking it costs nothing
-    // visually and buys centimeters of poke-through margin. Front
-    // pull-in amt (0.055), wider band, lateral shrink toward the
-    // body axis, deltoid drop at full amt. Neck (|x| small, high
-    // y) and arms below the deltoid band are untouched.
-    // v22: band reaches 12cm lower (was chestY-0.30) — at 123kg a
-    // black t-shirt speck poked through the ski side seam at hip
-    // height, where the old band had already faded out.
-    var bandY = smoothstep(A.chestY - 0.42, A.chestY - 0.20, y)
-      * (1 - smoothstep(A.shoulderY - 0.01, A.shoulderY + 0.03, y));
-    var front = smoothstep(A.chestZc - 0.04, A.chestZc + 0.05, z);
-    var dz = amt * bandY * front;
-    var delt = smoothstep(A.shoulderY - 0.06, A.shoulderY + 0.01, y)
-      * (1 - smoothstep(A.shoulderY + 0.02, A.shoulderY + 0.07, y))
-      * smoothstep(0.08, 0.16, Math.abs(x));
-    // Lateral shrink: torso + deltoid verts pull toward the axis.
-    var torsoGate = (1 - smoothstep(A.shoulderHalfW * 1.05, A.shoulderHalfW * 1.30, Math.abs(x)));
-    var lat = bandY * torsoGate;
-    var nx = x * (1 - 0.16 * lat) - Math.sign(x) * amt * 0.35 * delt;
-    return [nx, y - amt * 1.0 * delt, z - dz];
-  }
-
-  // v24 arm tuck (morphed human space): while a jacket is worn,
-  // shrink forearm+upper-arm verts radially toward the arm axis to
-  // <=48% radius (hand/fingers below the wrist fade untouched),
-  // and the deltoid cap to <=70% with an inward pull. Round 8
-  // rendered-scene measurement: v23 elbow margin arm-vs-tube was
-  // 0.2mm (coat) to -33mm (parka) — geometry marginal, so device
-  // drag angles/DPR tipped skin outside the tube while local
-  // exact-yaw shots occluded it. A 55% arm inside the v23 tube
-  // leaves 28-47mm of margin no angle can defeat (the chestTuck
-  // pattern: the body yields, the garment keeps its shape).
-  function armTuck(x, y, z, p, amt) {
-    if (!amt || Math.abs(x) < 0.08) return [x, y, z];
-    var A = p.anchors;
-    var side = x < 0 ? -1 : 1;
-    var ax = armAxisXAt(y, p) * side, az = armAxisZAt(y, p);
-    var dx = x - ax, dz = z - az;
-    var r = Math.hypot(dx, dz);
-    if (r > 0.16 || r < 1e-6) return [x, y, z];
-    // Arm-side gate: torso verts sit medial of the axis line.
-    var gate = smoothstep(Math.abs(ax) * 0.38, Math.abs(ax) * 0.62, Math.abs(x));
-    if (gate <= 0) return [x, y, z];
-    // Vertical band: full from just above the wrist to the
-    // shoulder; hand/fingers (below wrist fade) and neck/head
-    // (above shoulder fade) untouched.
-    var band = smoothstep(A.armCxWrY - 0.055, A.armCxWrY + 0.015, y)
-      * (1 - smoothstep(A.shoulderY + 0.01, A.shoulderY + 0.06, y));
-    // Deltoid cap: milder shrink + inward pull so the t-shirt
-    // deltoid surface stays under the shoulder slope from behind.
-    var delt = smoothstep(A.shoulderY - 0.09, A.shoulderY - 0.02, y)
-      * (1 - smoothstep(A.shoulderY + 0.02, A.shoulderY + 0.07, y))
-      * smoothstep(0.10, 0.18, Math.abs(x));
-    var kArm = mix(1, 0.48, amt * band * gate);
-    var kDelt = mix(1, 0.70, amt * delt * gate);
-    var k = Math.min(kArm, kDelt);
-    var pull = 0.022 * amt * delt * gate;
-    return [ax + dx * k - side * pull, y, az + dz * k];
-  }
-
-  // v21 leg tuck (morphed human space): while shoes are worn, the
-  // trouser leg bottom pulls toward the leg axis so it enters the
-  // boot shaft cleanly instead of poking over the shaft rim.
-  // v22 ellipsoid tuck pulled leg verts to ellipsoid radius 0.90
-  // of the shaft — device still failed at the BACK: hems descended
-  // over the shaft with jagged points and black shaft fragments
-  // zigzagged across the trouser bottoms. Two causes: 0.90 left
-  // the trouser surface crossing the shaft surface right AT the
-  // jagged rim edge (intersection zigzag), and the back sector
-  // (where the shaft back plane sits furthest from the leg axis
-  // after morph) needed more margin than the front.
-  // v23: decisive sector targets — back 0.76, front 0.86 of the
-  // shaft ellipsoid — held FULL until rim+35mm, releasing by
-  // rim+160mm, so the trouser/shaft crossing happens on the
-  // smooth shaft cylinder well above the rim edge, never at it.
-  // Forefoot verts are excluded (the shoe envelops the foot).
-  function legTuck(x, y, z, p, amt, topY) {
-    if (!amt || Math.abs(x) < 0.015) return [x, y, z];
-    var A = p.anchors;
-    var top = (topY != null ? topY : 0.52 * (A.footLen + 0.026));
-    var band = smoothstep(-0.01, 0.02, y) * (1 - smoothstep(top + 0.010, top + 0.12, y));
-    if (band <= 0) return [x, y, z];
-    var side = x < 0 ? -1 : 1;
-    var cx = side * A.ankleX, cz = A.ankleZ;
-    var dx = x - cx, dz = z - cz;
-    if (Math.hypot(dx, dz) > 0.16) return [x, y, z];
-    if (dz > 0.09 && y < 0.10) return [x, y, z];
-    var tHW = Math.min(mix(A.ankleW / 2, A.calfW / 2, smoothstep(A.ankleY, A.calfY, y)) + 0.004, A.calfW / 2 + 0.006);
-    var tHD = mix(A.ankleD / 2, A.calfD / 2, smoothstep(A.ankleY, A.calfY, y)) + 0.010;
-    var er = Math.hypot(dx / tHW, dz / tHD);
-    var back = smoothstep(0.02, -0.03, dz);
-    // v24 decisive: collapse to <=0.50 shaft radius at the back
-    // (0.60 front), full until rim+10mm, released by rim+120mm.
-    // v23's 0.76 still let the trouser surface cross the shaft
-    // right at the rim (white flecks/jagged flaps on device).
-    var target = mix(0.60, 0.50, back);
-    var k = er <= target ? mix(1, 0.90, amt * band) : mix(1, target / er, amt * band);
-    return [cx + dx * k, y, cz + dz * k];
-  }
-
+  // v20 yoke factor (pure): 1 on the shoulder/chest yoke band
+  // (upper torso, inside the armholes), 0 on sleeves/hem. Weights
+  // the try-on dark-texel lift so the yoke matches the product
+  // view's slate without washing the sleeve panels.
   function yokeFactor(x, t) {
     // v21: x gate widened so the shoulder CAPS get full lift too
     // (device read caps near-black; local gate faded before them).
     return smoothstep(0.58, 0.68, t) * (1 - smoothstep(0.34, 0.42, Math.abs(x)));
   }
 
-  // Rotate a normal around Z by angle a (sleeve bend axis). Bent
-  // sleeve normals come from rotating the model's ORIGINAL normals
-  // by theta*w — rigid rotation preserves shading; recomputing
-  // normals from sheared transition triangles tilted the yoke
-  // normals down and shaded the whole chest band near-black (v19).
+  // Rotate a normal around Z by angle a (sleeve bend axis; bind-time
+  // reference placement only in v25).
   function rotateNormalZ(nx, ny, nz, a) {
     var c = Math.cos(a), s = Math.sin(a);
     return [nx * c - ny * s, nx * s + ny * c, nz];
+  }
+
+  /* ---------------- v25 WRAP BINDING (skinned garment system) ----------------
+     Professional fitting-room technique: every garment vertex is
+     bound to the body surface (closest body triangle + barycentric
+     + normal/tangential offsets, normal offset clamped to an ease
+     allowance) and skinned to a virtual skeleton derived from the
+     measured body anchors. At render, the bound point is pushed
+     through the SAME morph deformation as the body, so the garment
+     wraps the body at every size by construction — no body
+     shrinking (tucks), no tube re-alignment (sleeve bend at
+     runtime). The old bend math survives only to place the garment
+     in its reference worn pose ONCE at bind time. */
+
+  var REF_MEAS = { heightCm: 175, weightKg: 78, chestCm: null, waistCm: null };
+  // Ease allowance (m): minimum normal offset of garment surface
+  // from body surface. Diag gate requires >= 6mm rendered clearance.
+  var WRAP_EASE = {
+    "jacket-puffer": 0.016, "jacket-coat": 0.012, "jacket-ski": 0.014,
+    "jacket-parka": 0.015, "jacket-biker": 0.010, "jacket-windbreaker": 0.011,
+    "cap-baseball": 0.006, "cap-beanie": 0.006, "cap-pom": 0.006
+  };
+  var WRAP_EASE_MAX = 0.18; // cap on preserved normal offset (puffer volume)
+
+  // Virtual skeleton joints (base-space meters, right side; mirror x
+  // for left). Derived from the measured anchors + knee station.
+  function skeletonJoints(p) {
+    var A = p.anchors;
+    return {
+      pelvis: [0, A.hipY, A.chestZc], spine: [0, A.waistY, A.chestZc],
+      chest: [0, A.chestY, A.chestZc], neck: [0, A.neckY, A.chestZc],
+      head: [0, A.headCenterY, A.headZc],
+      shoulderR: [A.armCxShX, A.armCxShY, A.armCxShZ],
+      elbowR: [A.armCxElX, A.armCxElY, A.armCxElZ],
+      wristR: [A.armCxWrX, A.armCxWrY, A.armCxWrZ],
+      hipR: [A.thighX, A.hipY, -0.02],
+      kneeR: [A.thighX, yOf(0.50, p), -0.04],
+      ankleR: [A.ankleX, A.ankleY, A.ankleZ]
+    };
+  }
+
+  // Body region of a BASE-space vertex (mirrors morphVertex gates so
+  // regions track the morph's own region blends).
+  function classifyBodyVertex(x, y, z) {
+    var H = BASE.H, t = y / H;
+    if (smoothstep(0.845, 0.880, t) > 0.5) return "head";
+    var side = x < 0 ? "L" : "R";
+    var armBand = smoothstep(0.44, 0.55, t) * (1 - smoothstep(0.80, 0.86, t));
+    if (armBand > 0.5 && Math.abs(x) > armAxisBaseAt(y)[0] - 0.02) return "arm" + side;
+    if (t < 0.06) return "foot" + side;
+    if (1 - smoothstep(0.46, 0.52, t) > 0.5) return "leg" + side;
+    return "torso";
+  }
+
+  // Build a queryable body surface from positions (any morph state)
+  // + index. Triangles carry the majority region of their verts
+  // (regions classified in BASE space, passed via vertRegions).
+  function buildBodySurface(positions, index, vertRegions) {
+    var tris = [];
+    var grid = {};
+    var CELL = 0.06;
+    function cellKey(cx, cy, cz) { return (cx + 512) * 1048576 + (cy + 512) * 1024 + (cz + 512); }
+    for (var ti = 0; ti < index.length; ti += 3) {
+      var a = index[ti], b = index[ti + 1], c = index[ti + 2];
+      var ax = positions[a * 3], ay = positions[a * 3 + 1], az = positions[a * 3 + 2];
+      var bx = positions[b * 3], by = positions[b * 3 + 1], bz = positions[b * 3 + 2];
+      var cx2 = positions[c * 3], cy2 = positions[c * 3 + 1], cz2 = positions[c * 3 + 2];
+      var ux = bx - ax, uy = by - ay, uz = bz - az;
+      var vx = cx2 - ax, vy = cy2 - ay, vz = cz2 - az;
+      var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      var nl = Math.hypot(nx, ny, nz) || 1;
+      var region = vertRegions[a];
+      if (vertRegions[b] === vertRegions[c]) region = vertRegions[b];
+      var tri = {
+        a: a, b: b, c: c, region: region,
+        cx: (ax + bx + cx2) / 3, cy: (ay + by + cy2) / 3, cz: (az + bz + cz2) / 3,
+        nx: nx / nl, ny: ny / nl, nz: nz / nl
+      };
+      var id = tris.length;
+      tris.push(tri);
+      if (!isFinite(ax + ay + az + bx + by + bz + cx2 + cy2 + cz2)) continue;
+      var x0 = Math.floor((Math.min(ax, bx, cx2) - 0.03) / CELL), x1 = Math.floor((Math.max(ax, bx, cx2) + 0.03) / CELL);
+      var y0 = Math.floor((Math.min(ay, by, cy2) - 0.03) / CELL), y1 = Math.floor((Math.max(ay, by, cy2) + 0.03) / CELL);
+      var z0 = Math.floor((Math.min(az, bz, cz2) - 0.03) / CELL), z1 = Math.floor((Math.max(az, bz, cz2) + 0.03) / CELL);
+      if (x1 - x0 > 10 || y1 - y0 > 10 || z1 - z0 > 10) continue; // degenerate span guard
+      for (var gx = x0; gx <= x1; gx++) for (var gy = y0; gy <= y1; gy++) for (var gz = z0; gz <= z1; gz++) {
+        var k = cellKey(gx, gy, gz);
+        (grid[k] = grid[k] || []).push(id);
+      }
+    }
+    return { tris: tris, grid: grid, cell: CELL, positions: positions };
+  }
+
+  // Closest point on triangle (Ericson). Returns [px,py,pz, u,v,w].
+  function closestOnTri(px, py, pz, ax, ay, az, bx, by, bz, cx, cy, cz) {
+    var abx = bx - ax, aby = by - ay, abz = bz - az;
+    var acx = cx - ax, acy = cy - ay, acz = cz - az;
+    var apx = px - ax, apy = py - ay, apz = pz - az;
+    var d1 = abx * apx + aby * apy + abz * apz;
+    var d2 = acx * apx + acy * apy + acz * apz;
+    if (d1 <= 0 && d2 <= 0) return [ax, ay, az, 1, 0, 0];
+    var bpx = px - bx, bpy = py - by, bpz = pz - bz;
+    var d3 = abx * bpx + aby * bpy + abz * bpz;
+    var d4 = acx * bpx + acy * bpy + acz * bpz;
+    if (d3 >= 0 && d4 <= d3) return [bx, by, bz, 0, 1, 0];
+    var vc = d1 * d4 - d3 * d2;
+    if (vc <= 0 && d1 >= 0 && d3 <= 0) {
+      var v1 = d1 / (d1 - d3);
+      return [ax + abx * v1, ay + aby * v1, az + abz * v1, 1 - v1, v1, 0];
+    }
+    var cpx = px - cx, cpy = py - cy, cpz = pz - cz;
+    var d5 = abx * cpx + aby * cpy + abz * cpz;
+    var d6 = acx * cpx + acy * cpy + acz * cpz;
+    if (d6 >= 0 && d5 <= d6) return [cx, cy, cz, 0, 0, 1];
+    var vb = d5 * d2 - d1 * d6;
+    if (vb <= 0 && d2 >= 0 && d6 <= 0) {
+      var w1 = d2 / (d2 - d6);
+      return [ax + acx * w1, ay + acy * w1, az + acz * w1, 1 - w1, 0, w1];
+    }
+    var va = d3 * d6 - d5 * d4;
+    if (va <= 0 && (d4 - d3) >= 0 && (d5 - d6) >= 0) {
+      var w2 = (d4 - d3) / ((d4 - d3) + (d5 - d6));
+      return [bx + (cx - bx) * w2, by + (cy - by) * w2, bz + (cz - bz) * w2, 0, 1 - w2, w2];
+    }
+    var denom = 1 / (va + vb + vc);
+    var vv = vb * denom, ww = vc * denom;
+    return [ax + abx * vv + acx * ww, ay + aby * vv + acy * ww, az + abz * vv + acz * ww, 1 - vv - ww, vv, ww];
+  }
+
+  // Closest body-surface point to (x,y,z). allowed = array of regions
+  // or null (all). Searches expanding grid rings up to maxDist.
+  function closestBodyPoint(surface, x, y, z, allowed, maxDist, seedTri) {
+    var CELL = surface.cell, pos = surface.positions;
+    var ccx = Math.floor(x / CELL), ccy = Math.floor(y / CELL), ccz = Math.floor(z / CELL);
+    var best = null, bestD2 = (maxDist || 0.30) * (maxDist || 0.30);
+    // Dedup: tris are registered in every overlapped cell, so the
+    // same tri recurs across ring cells; stamp-skip repeats.
+    if (!surface._stamp) { surface._stamp = new Int32Array(surface.tris.length); surface._stampId = 0; }
+    var stampId = ++surface._stampId;
+    var stamp = surface._stamp;
+    if (seedTri != null && surface.tris[seedTri]) {
+      var st = surface.tris[seedTri];
+      if (!allowed || allowed.indexOf(st.region) >= 0) {
+        var sa = st.a, sb = st.b, sc = st.c;
+        var scp = closestOnTri(x, y, z, pos[sa * 3], pos[sa * 3 + 1], pos[sa * 3 + 2], pos[sb * 3], pos[sb * 3 + 1], pos[sb * 3 + 2], pos[sc * 3], pos[sc * 3 + 1], pos[sc * 3 + 2]);
+        var sdx = x - scp[0], sdy = y - scp[1], sdz = z - scp[2];
+        var sd2 = sdx * sdx + sdy * sdy + sdz * sdz;
+        if (sd2 < bestD2) { bestD2 = sd2; best = { tri: seedTri, point: [scp[0], scp[1], scp[2]], bary: [scp[3], scp[4], scp[5]], dist: Math.sqrt(sd2), region: st.region }; }
+      }
+    }
+    var maxRing = Math.ceil((maxDist || 0.30) / CELL) + 1;
+    for (var ring = 0; ring <= maxRing; ring++) {
+      for (var gx = ccx - ring; gx <= ccx + ring; gx++)
+      for (var gy = ccy - ring; gy <= ccy + ring; gy++)
+      for (var gz = ccz - ring; gz <= ccz + ring; gz++) {
+        if (ring > 0 && Math.abs(gx - ccx) < ring && Math.abs(gy - ccy) < ring && Math.abs(gz - ccz) < ring) continue;
+        var cell = surface.grid[(gx + 512) * 1048576 + (gy + 512) * 1024 + (gz + 512)];
+        if (!cell) continue;
+        for (var ci = 0; ci < cell.length; ci++) {
+          var triId = cell[ci];
+          if (stamp[triId] === stampId) continue;
+          stamp[triId] = stampId;
+          var tri = surface.tris[triId];
+          if (allowed && allowed.indexOf(tri.region) < 0) continue;
+          var a = tri.a, b = tri.b, c = tri.c;
+          var cp = closestOnTri(x, y, z,
+            pos[a * 3], pos[a * 3 + 1], pos[a * 3 + 2],
+            pos[b * 3], pos[b * 3 + 1], pos[b * 3 + 2],
+            pos[c * 3], pos[c * 3 + 1], pos[c * 3 + 2]);
+          var dx = x - cp[0], dy = y - cp[1], dz = z - cp[2];
+          var d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            best = { tri: cell[ci], point: [cp[0], cp[1], cp[2]], bary: [cp[3], cp[4], cp[5]], dist: Math.sqrt(d2), region: tri.region };
+          }
+        }
+      }
+      // ring fully beyond best distance: stop
+      if (best && ring * CELL > best.dist + CELL) break;
+      if (best && best.dist < 0.002) break; // cannot meaningfully improve
+    }
+    return best;
+  }
+
+  // Skin weights for a bound body point: bone blend pairs. Joints
+  // blend over +-40mm of arc (elbow/knee), torso over 60mm bands.
+  var _jointsMemo = { p: null, J: null };
+  function skinWeights(point, region, p) {
+    if (_jointsMemo.p !== p) { _jointsMemo.p = p; _jointsMemo.J = skeletonJoints(p); }
+    var J = _jointsMemo.J;
+    var side = region.slice(-1) === "L" ? "L" : "R";
+    function mx(j) { return side === "L" ? [-j[0], j[1], j[2]] : j; }
+    if (region.indexOf("arm") === 0) {
+      var sh = mx(J.shoulderR), el = mx(J.elbowR), wr = mx(J.wristR);
+      // arc param: project on shoulder->elbow->wrist chain
+      function projSeg(P, A2, B2) {
+        var abx = B2[0] - A2[0], aby = B2[1] - A2[1], abz = B2[2] - A2[2];
+        var l2 = abx * abx + aby * aby + abz * abz || 1e-9;
+        return clamp(((P[0] - A2[0]) * abx + (P[1] - A2[1]) * aby + (P[2] - A2[2]) * abz) / l2, 0, 1);
+      }
+      var lSE = Math.hypot(el[0] - sh[0], el[1] - sh[1], el[2] - sh[2]);
+      var lEW = Math.hypot(wr[0] - el[0], wr[1] - el[1], wr[2] - el[2]);
+      var s1 = projSeg(point, sh, el) * lSE;
+      var s2 = lSE + projSeg(point, el, wr) * lEW;
+      // pick segment by closeness to elbow plane
+      var s = (point[1] >= el[1]) ? s1 : s2;
+      var wFore = smoothstep(lSE - 0.04, lSE + 0.04, s);
+      return [["upperArm" + side, 1 - wFore], ["forearm" + side, wFore]];
+    }
+    if (region.indexOf("leg") === 0 || region.indexOf("foot") === 0) {
+      var kn = mx(J.kneeR);
+      var wShin = smoothstep(kn[1] + 0.04, kn[1] - 0.04, point[1]);
+      return [["thigh" + side, 1 - wShin], ["shin" + side, wShin]];
+    }
+    if (region === "head") {
+      var wHead = smoothstep(J.neck[1] + 0.01, J.neck[1] + 0.07, point[1]);
+      return [["neck", 1 - wHead], ["head", wHead]];
+    }
+    var y = point[1];
+    var wSpine = smoothstep(J.pelvis[1] + 0.03, J.spine[1] - 0.03, y);
+    var wChest = smoothstep(J.spine[1] + 0.03, J.chest[1] - 0.03, y);
+    var wNeck = smoothstep(J.chest[1] + 0.06, J.neck[1] - 0.02, y);
+    var wPelvis = (1 - wSpine), wSp = wSpine * (1 - wChest), wCh = wChest * (1 - wNeck), wNe = wNeck;
+    return [["pelvis", wPelvis], ["spine", wSp], ["chest", wCh], ["neck", wNe]];
+  }
+
+  // Radial direction of a bone at a body point (for normal blending
+  // across joints): arm/leg bones radiate from their axis segment;
+  // torso/head bones radiate horizontally from the body axis.
+  function boneRadial(bone, point, p) {
+    var A = p.anchors;
+    var side = bone.slice(-1) === "L" ? -1 : 1;
+    if (bone.indexOf("upperArm") === 0 || bone.indexOf("forearm") === 0) {
+      var ax = armAxisXAt(point[1], p) * side, az = armAxisZAt(point[1], p);
+      var dx = point[0] - ax, dz = point[2] - az;
+      var l = Math.hypot(dx, dz) || 1;
+      return [dx / l, 0, dz / l];
+    }
+    if (bone.indexOf("thigh") === 0 || bone.indexOf("shin") === 0) {
+      var pr = legProfileAt(p, point[1]);
+      var dx2 = point[0] - pr.cx * side, dz2 = point[2] - pr.cz;
+      var l2 = Math.hypot(dx2, dz2) || 1;
+      return [dx2 / l2, 0, dz2 / l2];
+    }
+    var dx3 = point[0], dz3 = point[2] - A.chestZc;
+    var l3 = Math.hypot(dx3, dz3) || 1;
+    return [dx3 / l3, 0, dz3 / l3];
+  }
+
+  // Bone axis direction (for stable bind frames): the frame's
+  // tangent is derived from the bone axis, never from a triangle
+  // edge — triangle edges rotate/flip under morph and swing
+  // large-tangential-offset verts (hems, hoods) through the body.
+  function boneAxis(bone, p) {
+    if (_jointsMemo.p !== p) { _jointsMemo.p = p; _jointsMemo.J = skeletonJoints(p); }
+    var J = _jointsMemo.J;
+    var side = bone.slice(-1) === "L" ? -1 : 1;
+    function dir(a, b) {
+      var dx = (b[0] - a[0]) * (side < 0 ? -1 : 1), dy = b[1] - a[1], dz = b[2] - a[2];
+      var l = Math.hypot(dx, dy, dz) || 1;
+      return [dx / l, dy / l, dz / l];
+    }
+    if (bone.indexOf("upperArm") === 0) return dir(J.shoulderR, J.elbowR);
+    if (bone.indexOf("forearm") === 0) return dir(J.elbowR, J.wristR);
+    if (bone.indexOf("thigh") === 0) return dir(J.hipR, J.kneeR);
+    if (bone.indexOf("shin") === 0) return dir(J.kneeR, J.ankleR);
+    return [0, 1, 0];
+  }
+
+  // Notch-escape hint: direction a garment vert should slide to
+  // leave a concave notch (armpit/crotch/throat) where the two
+  // walls oppose each other and no normal push can gain clearance.
+  function boneEscape(bone, p) {
+    if (bone.indexOf("upperArm") === 0 || bone.indexOf("forearm") === 0 ||
+        bone.indexOf("thigh") === 0 || bone.indexOf("shin") === 0) return boneAxis(bone, p);
+    if (bone === "torsoLower") return [0, -1, 0];
+    return [0, 1, 0]; // torsoUpper, chest, neck, head
+  }
+  function escapeHint(skin, p) {
+    var hx = 0, hy = 0, hz = 0;
+    skin.forEach(function (sw) {
+      var e = boneEscape(sw[0], p);
+      hx += e[0] * sw[1]; hy += e[1] * sw[1]; hz += e[2] * sw[1];
+    });
+    var l = Math.hypot(hx, hy, hz) || 1;
+    return [hx / l, hy / l, hz / l];
+  }
+
+  // Push direction for repair: bisector of bound-wall normal and
+  // closest-wall normal; when the walls oppose (notch), slide
+  // along the notch axis toward its opening instead.
+  function pushDir(nb, nClosest, skin, p) {
+    var dx = nb[0] + nClosest[0], dy = nb[1] + nClosest[1], dz = nb[2] + nClosest[2];
+    var dl = Math.hypot(dx, dy, dz);
+    if (dl >= 0.5) return [dx / dl, dy / dl, dz / dl];
+    var cx = nb[1] * nClosest[2] - nb[2] * nClosest[1];
+    var cy = nb[2] * nClosest[0] - nb[0] * nClosest[2];
+    var cz = nb[0] * nClosest[1] - nb[1] * nClosest[0];
+    var cl = Math.hypot(cx, cy, cz);
+    if (cl < 0.05) { cx = nb[0]; cy = nb[1]; cz = nb[2]; cl = 1; }
+    cx /= cl; cy /= cl; cz /= cl;
+    var hint = escapeHint(skin, p);
+    if (cx * hint[0] + cy * hint[1] + cz * hint[2] < 0) { cx = -cx; cy = -cy; cz = -cz; }
+    dx = cx + dx * 0.3; dy = cy + dy * 0.3; dz = cz + dz * 0.3;
+    dl = Math.hypot(dx, dy, dz) || 1;
+    return [dx / dl, dy / dl, dz / dl];
+  }
+
+  // Blended bind frame at a surface point: triangle normal blended
+  // toward the skin-weighted bone radial near joints (smooths the
+  // offset field where bound triangles change region). The SAME
+  // frame construction runs at bind time (reference params) and at
+  // render time (current params), so bound positions reproduce the
+  // reference placement EXACTLY at reference size — no cracks.
+  function blendedFrame(tri, px, py, pz, region, p, morphedPos, skinCache) {
+    var a = tri.a, b = tri.b, c = tri.c;
+    var abx = morphedPos[b * 3] - morphedPos[a * 3], aby = morphedPos[b * 3 + 1] - morphedPos[a * 3 + 1], abz = morphedPos[b * 3 + 2] - morphedPos[a * 3 + 2];
+    var acx = morphedPos[c * 3] - morphedPos[a * 3], acy = morphedPos[c * 3 + 1] - morphedPos[a * 3 + 1], acz = morphedPos[c * 3 + 2] - morphedPos[a * 3 + 2];
+    var nx = aby * acz - abz * acy, ny = abz * acx - abx * acz, nz = abx * acy - aby * acx;
+    var nl = Math.hypot(nx, ny, nz) || 1;
+    nx /= nl; ny /= nl; nz /= nl;
+    var abl = Math.hypot(abx, aby, abz) || 1;
+    var t1 = [abx / abl, aby / abl, abz / abl];
+    var skin = skinCache || skinWeights([px, py, pz], region, p);
+    var maxW = 0;
+    skin.forEach(function (sw) { if (sw[1] > maxW) maxW = sw[1]; });
+    var jointBlend = clamp(1 - maxW, 0, 0.5);
+    var rx = 0, ry = 0, rz = 0;
+    skin.forEach(function (sw) {
+      var rd = boneRadial(sw[0], [px, py, pz], p);
+      rx += rd[0] * sw[1]; ry += rd[1] * sw[1]; rz += rd[2] * sw[1];
+    });
+    var rl = Math.hypot(rx, ry, rz) || 1;
+    // Anchor nb to the bone radial (morph-stable: radial morphs
+    // scale distance, barely rotate direction). Morphed tri
+    // normals tilt under anisotropic chest/waist growth and swung
+    // tangential offsets into the body at 95-123kg.
+    var radialBlend = 0.55 + jointBlend * 0.7;
+    var bx2 = nx + (rx / rl - nx) * radialBlend;
+    var by2 = ny + (ry / rl - ny) * radialBlend;
+    var bz2 = nz + (rz / rl - nz) * radialBlend;
+    var bl = Math.hypot(bx2, by2, bz2) || 1;
+    bx2 /= bl; by2 /= bl; bz2 /= bl;
+    // Stable tangent frame from the skin-weighted bone axis:
+    // u2 = normalize(cross(nb, axis)), u1 = cross(u2, nb). Both
+    // rotate smoothly with the morph (no edge-flip swings).
+    var axx = 0, axy = 0, axz = 0;
+    skin.forEach(function (sw) {
+      var ba = boneAxis(sw[0], p);
+      axx += ba[0] * sw[1]; axy += ba[1] * sw[1]; axz += ba[2] * sw[1];
+    });
+    var al2 = Math.hypot(axx, axy, axz) || 1;
+    axx /= al2; axy /= al2; axz /= al2;
+    // u2 from a fixed blend of cross(nb, axis) and cross(nb, Z):
+    // continuous everywhere (a hard fallback threshold flipped
+    // cuff-rim frames between bind and render).
+    var u2 = [
+      (by2 * axz - bz2 * axy) + 0.3 * by2,
+      (bz2 * axx - bx2 * axz) - 0.3 * bx2,
+      (bx2 * axy - by2 * axx)
+    ];
+    var ul2 = Math.hypot(u2[0], u2[1], u2[2]) || 1;
+    u2 = [u2[0] / ul2, u2[1] / ul2, u2[2] / ul2];
+    var u1 = [u2[1] * bz2 - u2[2] * by2, u2[2] * bx2 - u2[0] * bz2, u2[0] * by2 - u2[1] * bx2];
+    return { n: [nx, ny, nz], nb: [bx2, by2, bz2], u1: u1, u2: u2, skin: skin };
+  }
+
+  // Bind garment vertices (reference worn world positions) to the
+  // reference body surface. opts: { easeMin, easeMax, regionFor(i,
+  // pos)->allowed[], hoodW, adjacency, weldGroups, refParams }.
+  // Returns binds[]: { tri, bary[3], offN, offT[2], region, skin }.
+  // Offsets live in the blended bind frame; at reference params
+  // boundPosition reproduces refPos exactly (modulo the ease
+  // floor), so the garment surface stays continuous.
+  function bindGarment(refPos, surface, opts) {
+    var easeMin = opts.easeMin, easeMax = opts.easeMax || WRAP_EASE_MAX;
+    var refP = opts.refParams || null;
+    if (refP && refP.chestEst != null) _refChest = refP.chestEst;
+    var n = refPos.length / 3;
+    var pos = surface.positions;
+    function bindOne(x, y, z, allowed, hoodW, seedTri) {
+      var hit = closestBodyPoint(surface, x, y, z, allowed, 0.30, seedTri);
+      if (!hit && allowed) hit = closestBodyPoint(surface, x, y, z, null, 0.45, seedTri);
+      if (!hit) return null;
+      var tri = surface.tris[hit.tri];
+      var fr = refP
+        ? blendedFrame(tri, hit.point[0], hit.point[1], hit.point[2], tri.region, refP, pos, null)
+        : null;
+      var nb, u1, u2, skin = null;
+      if (fr) { nb = fr.nb; u1 = fr.u1; u2 = fr.u2; skin = fr.skin; }
+      else {
+        nb = [tri.nx, tri.ny, tri.nz];
+        var a = tri.a, b = tri.b;
+        var abx = pos[b * 3] - pos[a * 3], aby = pos[b * 3 + 1] - pos[a * 3 + 1], abz = pos[b * 3 + 2] - pos[a * 3 + 2];
+        var abl = Math.hypot(abx, aby, abz) || 1;
+        u1 = [abx / abl, aby / abl, abz / abl];
+        u2 = [nb[1] * u1[2] - nb[2] * u1[1], nb[2] * u1[0] - nb[0] * u1[2], nb[0] * u1[1] - nb[1] * u1[0]];
+      }
+      var ox = x - hit.point[0], oy = y - hit.point[1], oz = z - hit.point[2];
+      var offN = ox * nb[0] + oy * nb[1] + oz * nb[2];
+      var offT = [ox * u1[0] + oy * u1[1] + oz * u1[2], ox * u2[0] + oy * u2[1] + oz * u2[2]];
+      var tMag = Math.hypot(offT[0], offT[1]);
+      if (tMag > 0.30) { offT[0] *= 0.30 / tMag; offT[1] *= 0.30 / tMag; }
+      return {
+        tri: hit.tri, bary: hit.bary,
+        offN: clamp(offN, easeMin, Math.max(easeMax, 0.30)), offT: offT, offT2: [0, 0], offN2: 0,
+        region: tri.region, skin: skin, blended: !!refP, hoodW: hoodW || 0,
+        refBasis: fr ? [fr.nb, fr.u1, fr.u2] : null
+      };
+    }
+    function allowedFor(i, x, y, z) { return opts.regionFor ? opts.regionFor(i, x, y, z) : null; }
+    var binds = new Array(n);
+    var skipVert = null;
+    if (opts.weldGroups && opts.weldGroups.length) {
+      skipVert = new Uint8Array(n);
+      opts.weldGroups.forEach(function (grp) { for (var gj = 1; gj < grp.length; gj++) skipVert[grp[gj]] = 1; });
+    }
+    var seedTri = null;
+    for (var i = 0; i < n; i++) {
+      if (skipVert && skipVert[i]) { binds[i] = null; continue; }
+      binds[i] = bindOne(refPos[i * 3], refPos[i * 3 + 1], refPos[i * 3 + 2], allowedFor(i, refPos[i * 3], refPos[i * 3 + 1], refPos[i * 3 + 2]), opts.hoodW ? opts.hoodW[i] : 0, seedTri);
+      if (binds[i]) seedTri = binds[i].tri;
+    }
+    function fillAndWeld() {
+      if (opts.adjacency) {
+        var queue = [];
+        for (var qi = 0; qi < n; qi++) if (binds[qi]) queue.push(qi);
+        var seen = new Uint8Array(n);
+        queue.forEach(function (q) { seen[q] = 1; });
+        for (var head = 0; head < queue.length; head++) {
+          var cur = queue[head];
+          var nb = opts.adjacency[cur] || [];
+          for (var ni = 0; ni < nb.length; ni++) {
+            var nbI = nb[ni];
+            if (!seen[nbI]) { seen[nbI] = 1; binds[nbI] = binds[cur]; queue.push(nbI); }
+          }
+        }
+      }
+      // Weld groups (UV-seam duplicates) share ONE bind record ->
+      // identical bound positions, no seam zigzag.
+      if (opts.weldGroups) {
+        for (var gi = 0; gi < opts.weldGroups.length; gi++) {
+          var grp = opts.weldGroups[gi];
+          if (!grp || grp.length < 2) continue;
+          var pick = -1;
+          for (var gj = 0; gj < grp.length; gj++) { if (binds[grp[gj]]) { pick = grp[gj]; break; } }
+          if (pick < 0) continue;
+          for (var gk = 0; gk < grp.length; gk++) {
+            if (grp[gk] !== pick && binds[grp[gk]]) {
+              var srcB = binds[pick];
+              binds[grp[gk]] = { tri: srcB.tri, bary: srcB.bary, offN: srcB.offN, offT: srcB.offT, offT2: srcB.offT2 || [0, 0], offN2: srcB.offN2 || 0, region: srcB.region, skin: srcB.skin, blended: srcB.blended, refBasis: srcB.refBasis, hoodW: binds[grp[gk]].hoodW };
+            }
+          }
+        }
+      }
+    }
+    fillAndWeld();
+    // Fitting rounds: Laplacian-smooth the REF bound positions over
+    // garment topology, then rebind. Closes gaps where panel shells
+    // meet and the closest-triangle choice flips across a seam.
+    if (refP && opts.adjacency) {
+      for (var round = 0; round < 0; round++) {
+        var bp = new Float32Array(n * 3);
+        for (var bi = 0; bi < n; bi++) {
+          if (!binds[bi]) continue;
+          var rp0 = boundPosition(binds[bi], surface, pos, refP, 0);
+          bp[bi * 3] = rp0[0]; bp[bi * 3 + 1] = rp0[1]; bp[bi * 3 + 2] = rp0[2];
+        }
+        for (var pass2 = 0; pass2 < 2; pass2++) {
+          var nbp = new Float32Array(bp);
+          for (var si = 0; si < n; si++) {
+            if (!binds[si]) continue;
+            var adj = opts.adjacency[si] || [];
+            var sx2 = 0, sy2 = 0, sz2 = 0, cnt = 0;
+            for (var ai = 0; ai < adj.length; ai++) {
+              var nbI = adj[ai]; if (!binds[nbI]) continue;
+              sx2 += bp[nbI * 3]; sy2 += bp[nbI * 3 + 1]; sz2 += bp[nbI * 3 + 2]; cnt++;
+            }
+            if (!cnt) continue;
+            var lam = 0.30;
+            nbp[si * 3] = bp[si * 3] + (sx2 / cnt - bp[si * 3]) * lam;
+            nbp[si * 3 + 1] = bp[si * 3 + 1] + (sy2 / cnt - bp[si * 3 + 1]) * lam;
+            nbp[si * 3 + 2] = bp[si * 3 + 2] + (sz2 / cnt - bp[si * 3 + 2]) * lam;
+          }
+          bp = nbp;
+        }
+        for (var ri2 = 0; ri2 < n; ri2++) {
+          var nb3 = bindOne(bp[ri2 * 3], bp[ri2 * 3 + 1], bp[ri2 * 3 + 2], allowedFor(ri2, bp[ri2 * 3], bp[ri2 * 3 + 1], bp[ri2 * 3 + 2]), opts.hoodW ? opts.hoodW[ri2] : 0);
+          if (nb3) binds[ri2] = nb3;
+        }
+        fillAndWeld();
+      }
+    }
+    // Repair rounds: REF repair and multi-morph pushes alternate
+    // until clearance holds at REF AND at every check morph.
+    // (Morph pushes alone can shove a valley vert into the
+    // opposite wall at REF; REF rebinds escape the valley.)
+    if (refP) {
+      // Rounds 6->9 (2026-12-10): biker armL stalled at +5.1mm at
+      // 123kg (repair target ease-2 = 8mm) with rounds exhausted.
+      // Converged garments break out early, so only hard cases pay.
+      for (var round2 = 0; round2 < 9; round2++) {
+      var recheck = null; // null = all verts (first pass)
+      for (var pass = 0; pass < 12; pass++) {
+        var changedSet = [];
+        var list = recheck || null;
+        var count = list ? list.length : n;
+        for (var li = 0; li < count; li++) {
+          var ri = list ? list[li] : li;
+          var rb = binds[ri]; if (!rb) continue;
+          var rp = boundPosition(rb, surface, pos, refP, 0);
+          var rh = closestBodyPoint(surface, rp[0], rp[1], rp[2], null, 0.35, rb.tri);
+          if (!rh) {
+            // Vert flung far from the body: rebind from authored pos.
+            changedSet.push(ri);
+            var nbF = bindOne(refPos[ri * 3], refPos[ri * 3 + 1], refPos[ri * 3 + 2], allowedFor(ri, refPos[ri * 3], refPos[ri * 3 + 1], refPos[ri * 3 + 2]), rb.hoodW, rb.tri);
+            if (nbF) { nbF.offT = [nbF.offT[0] * 0.5, nbF.offT[1] * 0.5]; binds[ri] = nbF; }
+            continue;
+          }
+          var tri2 = surface.tris[rh.tri];
+          var signed = (rp[0] - rh.point[0]) * tri2.nx + (rp[1] - rh.point[1]) * tri2.ny + (rp[2] - rh.point[2]) * tri2.nz;
+          if (signed >= easeMin - 0.001) continue;
+          changedSet.push(ri);
+          if (signed < -0.03 && rh.tri !== rb.tri &&
+              (surface.tris[rb.tri].nx * tri2.nx + surface.tris[rb.tri].ny * tri2.ny + surface.tris[rb.tri].nz * tri2.nz) > 0.3) {
+            // Deep inside another wall: rebind from authored pos.
+            var nb4 = bindOne(refPos[ri * 3], refPos[ri * 3 + 1], refPos[ri * 3 + 2], allowedFor(ri, refPos[ri * 3], refPos[ri * 3 + 1], refPos[ri * 3 + 2]), rb.hoodW, rh.tri);
+            if (nb4) {
+              nb4.offN = Math.max(nb4.offN, easeMin + 0.002);
+              nb4.offT = [nb4.offT[0] * 0.5, nb4.offT[1] * 0.5];
+              binds[ri] = nb4;
+              if (nb4.tri !== rb.tri) continue;
+              rb = nb4;
+            }
+          }
+          // Bisector push: move away from BOTH the bound wall and
+          // the closest wall (concave notches: armpit/crotch/
+          // throat — pushing along nb alone dives into the
+          // opposite wall). Decompose into frame offsets.
+          var frR = blendedFrame(surface.tris[rb.tri], rp[0], rp[1], rp[2], rb.region, refP, pos, rb.skin);
+          var pdR = pushDir(frR.nb, [tri2.nx, tri2.ny, tri2.nz], frR.skin, refP);
+          var stepR = Math.min(0.06, (easeMin + 0.001 - signed) / Math.max(0.15, pdR[0] * tri2.nx + pdR[1] * tri2.ny + pdR[2] * tri2.nz));
+          rb.offN = clamp(rb.offN + stepR * (pdR[0] * frR.nb[0] + pdR[1] * frR.nb[1] + pdR[2] * frR.nb[2]), 0, 0.35);
+          rb.offT = [rb.offT[0] + stepR * (pdR[0] * frR.u1[0] + pdR[1] * frR.u1[1] + pdR[2] * frR.u1[2]),
+                     rb.offT[1] + stepR * (pdR[0] * frR.u2[0] + pdR[1] * frR.u2[1] + pdR[2] * frR.u2[2])];
+        }
+        if (!changedSet.length) break;
+        recheck = changedSet;
+      }
+      // Multi-morph repair: clearance must hold across the size
+      // range, not only at REF. Push offN (monotone: also helps
+      // REF) until every check morph clears easeMin - 2mm.
+      var morphBadTotal = 0;
+      if (opts.morphChecks && opts.morphChecks.length) {
+        opts.morphChecks.forEach(function (chk) {
+          // Risk filter: only verts that can plausibly lose
+          // clearance under morph (small REF margin or large
+          // tangential offset) need pushing; a final full
+          // measure pass below keeps the guarantee exact.
+          var skinCache = new Array(n);
+          function measureFull(ri3) {
+            var rb3 = binds[ri3]; if (!rb3) return null;
+            var savedSkin = rb3.skin;
+            rb3.skin = skinCache[ri3] || null;
+            var rp3 = boundPosition(rb3, surface, chk.positions, chk.p, 0);
+            skinCache[ri3] = rb3.skin;
+            rb3.skin = savedSkin;
+            var rh3 = closestBodyPoint(chk.surface, rp3[0], rp3[1], rp3[2], null, 0.35, rb3.tri);
+            if (!rh3) return { signed: null, tri: -1, dot: 1 };
+            var tri3 = chk.surface.tris[rh3.tri];
+            var fr3 = blendedFrame(surface.tris[rb3.tri], rp3[0], rp3[1], rp3[2], rb3.region, chk.p, chk.positions, skinCache[ri3]);
+            return {
+              signed: (rp3[0] - rh3.point[0]) * tri3.nx + (rp3[1] - rh3.point[1]) * tri3.ny + (rp3[2] - rh3.point[2]) * tri3.nz,
+              tri: rh3.tri,
+              dot: fr3.nb[0] * tri3.nx + fr3.nb[1] * tri3.ny + fr3.nb[2] * tri3.nz,
+              fr: fr3, nClosest: [tri3.nx, tri3.ny, tri3.nz]
+            };
+          }
+          function measure(ri3) { var m = measureFull(ri3); return m ? m.signed : null; }
+          // Bisector push away from both walls (see REF repair).
+          function bisectorPush(ri3, mf) {
+            var rb3 = binds[ri3], fr3 = mf.fr, nc = mf.nClosest;
+            var pd = pushDir(fr3.nb, nc, fr3.skin, chk.p);
+            var step = Math.min(0.06, (easeMin - mf.signed) / Math.max(0.15, pd[0] * nc[0] + pd[1] * nc[1] + pd[2] * nc[2]));
+            var dN = step * (pd[0] * fr3.nb[0] + pd[1] * fr3.nb[1] + pd[2] * fr3.nb[2]);
+            var dT0 = step * (pd[0] * fr3.u1[0] + pd[1] * fr3.u1[1] + pd[2] * fr3.u1[2]);
+            var dT1 = step * (pd[0] * fr3.u2[0] + pd[1] * fr3.u2[1] + pd[2] * fr3.u2[2]);
+            // Round-6 configuration (stabilized 2026-12-10): morph
+            // pushes write the plain offsets. The morph-scaled
+            // offT2/offN2 variant (rounds 7-8) regressed armR to
+            // -101mm at REF and was reverted; alternating REF/morph
+            // repair rounds keep both ends clean with plain offsets.
+            rb3.offN = clamp(rb3.offN + dN, 0, 0.40);
+            rb3.offT = [rb3.offT[0] + dT0, rb3.offT[1] + dT1];
+          }
+          function rebindFromRef(ri3, seedTri3) {
+            var rb3 = binds[ri3];
+            var nb3 = bindOne(refPos[ri3 * 3], refPos[ri3 * 3 + 1], refPos[ri3 * 3 + 2], allowedFor(ri3, refPos[ri3 * 3], refPos[ri3 * 3 + 1], refPos[ri3 * 3 + 2]), rb3.hoodW, seedTri3 >= 0 ? seedTri3 : rb3.tri);
+            if (nb3) {
+              nb3.offN = Math.max(nb3.offN, easeMin + 0.002);
+              nb3.offT = [nb3.offT[0] * 0.5, nb3.offT[1] * 0.5];
+              // Same tri as before: push, or the vert oscillates.
+              if (nb3.tri === rb3.tri) nb3.offN = Math.min(nb3.offN + 0.02, 0.40);
+              binds[ri3] = nb3;
+              skinCache[ri3] = null;
+            }
+          }
+          var risky = [];
+          for (var ri4 = 0; ri4 < n; ri4++) {
+            var rb4 = binds[ri4]; if (!rb4) continue;
+            var tMag4 = Math.hypot(rb4.offT[0], rb4.offT[1]);
+            if (rb4.offN < easeMin + 0.030 || tMag4 > 0.05) risky.push(ri4);
+          }
+          var recheck2 = risky;
+          for (var pass3 = 0; pass3 < 12; pass3++) {
+            var changed2 = [];
+            for (var li2 = 0; li2 < recheck2.length; li2++) {
+              var ri3 = recheck2[li2];
+              var mf = measureFull(ri3);
+              if (!mf) continue;
+              if (mf.signed == null) { changed2.push(ri3); rebindFromRef(ri3, mf.tri); continue; }
+              if (mf.signed >= easeMin - 0.002) continue;
+              changed2.push(ri3);
+              // Deep inside another wall: rebind. Otherwise push
+              // along the wall bisector (notch-safe).
+              if (mf.signed < -0.03 && mf.tri !== binds[ri3].tri && mf.dot > 0.3) {
+                rebindFromRef(ri3, mf.tri);
+              } else {
+                bisectorPush(ri3, mf);
+              }
+            }
+            if (!changed2.length) break;
+            recheck2 = changed2;
+          }
+          // Full verification sweep (measure-only unless a vert
+          // outside the risk filter still fails).
+          for (var sweep = 0; sweep < 3; sweep++) {
+            var bad = [];
+            for (var ri5 = 0; ri5 < n; ri5++) {
+              var signed5 = measure(ri5);
+              if (signed5 != null && signed5 < easeMin - 0.002) bad.push(ri5);
+            }
+            if (sweep === 2) morphBadTotal += bad.length;
+            if (!bad.length) break;
+            bad.forEach(function (ri6) {
+              var mf6 = measureFull(ri6);
+              if (!mf6) return;
+              if (mf6.signed == null || (mf6.signed < -0.03 && mf6.tri !== binds[ri6].tri && mf6.dot > 0.3)) {
+                rebindFromRef(ri6, mf6.tri);
+              } else {
+                bisectorPush(ri6, mf6);
+              }
+            });
+          }
+        });
+      }
+        // REF re-verify: morph pushes must not break REF.
+        var refBad = 0;
+        for (var vi9 = 0; vi9 < n; vi9++) {
+          var rb9 = binds[vi9]; if (!rb9) continue;
+          var rp9 = boundPosition(rb9, surface, pos, refP, 0);
+          var rh9 = closestBodyPoint(surface, rp9[0], rp9[1], rp9[2], null, 0.35, rb9.tri);
+          if (!rh9) continue;
+          var tri9 = surface.tris[rh9.tri];
+          var s9 = (rp9[0] - rh9.point[0]) * tri9.nx + (rp9[1] - rh9.point[1]) * tri9.ny + (rp9[2] - rh9.point[2]) * tri9.nz;
+          if (s9 < easeMin - 0.001) refBad++;
+        }
+        if (!refBad && !morphBadTotal) break;
+        // Offset-field smoothing between rounds: repair slides can
+        // move neighboring verts differently and flip triangles
+        // (dark shards). Averaging offsets over mesh neighbors
+        // keeps the field coherent; the next round's repair
+        // restores the clearance guarantee.
+        if (opts.adjacency && round2 === 0) {
+          for (var sm = 0; sm < 2; sm++) {
+            var newOff = new Array(n);
+            for (var si2 = 0; si2 < n; si2++) {
+              var sb = binds[si2]; if (!sb) continue;
+              var adj2 = opts.adjacency[si2] || [];
+              var so = 0, st0 = 0, st1 = 0, st2 = 0, st3 = 0, cnt2 = 0;
+              for (var ai2 = 0; ai2 < adj2.length; ai2++) {
+                var nb2 = binds[adj2[ai2]]; if (!nb2) continue;
+                so += nb2.offN; st0 += nb2.offT[0]; st1 += nb2.offT[1]; st2 += nb2.offT2 ? nb2.offT2[0] : 0; st3 += nb2.offT2 ? nb2.offT2[1] : 0; cnt2++;
+              }
+              if (!cnt2) continue;
+              newOff[si2] = [
+                sb.offN,
+                sb.offT[0] + (st0 / cnt2 - sb.offT[0]) * 0.35,
+                sb.offT[1] + (st1 / cnt2 - sb.offT[1]) * 0.35,
+                (sb.offT2 ? sb.offT2[0] : 0) + (st2 / cnt2 - (sb.offT2 ? sb.offT2[0] : 0)) * 0.35,
+                (sb.offT2 ? sb.offT2[1] : 0) + (st3 / cnt2 - (sb.offT2 ? sb.offT2[1] : 0)) * 0.35
+              ];
+            }
+            for (var si3 = 0; si3 < n; si3++) {
+              if (!newOff[si3] || !binds[si3]) continue;
+              binds[si3].offN = clamp(newOff[si3][0], 0, 0.40);
+              binds[si3].offT = [newOff[si3][1], newOff[si3][2]];
+              binds[si3].offT2 = [newOff[si3][3], newOff[si3][4]];
+            }
+          }
+        }
+      }
+      fillAndWeld();
+    }
+    return binds;
+  }
+
+  var _refChest = 100;
+  function slideScale(p) {
+    if (!p || p.chestEst == null) return 0;
+    return clamp((p.chestEst - _refChest) / 19, 0, 1);
+  }
+
+  // World position of a bound vertex under the current morph.
+  // morphedPos = current body vertex positions (same indexing as
+  // the surface was built from). easeExtra widens the wrap during
+  // fly-on (ramps +50mm -> 0 as the garment lands).
+  function boundPosition(bind, surface, morphedPos, p, easeExtra) {
+    var tri = surface.tris[bind.tri];
+    var a = tri.a, b = tri.b, c = tri.c;
+    var w0 = bind.bary[0], w1 = bind.bary[1], w2 = bind.bary[2];
+    var px = morphedPos[a * 3] * w0 + morphedPos[b * 3] * w1 + morphedPos[c * 3] * w2;
+    var py = morphedPos[a * 3 + 1] * w0 + morphedPos[b * 3 + 1] * w1 + morphedPos[c * 3 + 1] * w2;
+    var pz = morphedPos[a * 3 + 2] * w0 + morphedPos[b * 3 + 2] * w1 + morphedPos[c * 3 + 2] * w2;
+    var off = bind.offN + (easeExtra || 0);
+    if (bind.blended) {
+      var fr = frameFor(bind, tri, px, py, pz, p, morphedPos);
+      // Round-6 configuration: plain offsets only (offT2/offN2
+      // morph-scaled offsets reverted 2026-12-10 — they regressed
+      // armR at REF in round 7).
+      var t0 = bind.offT[0];
+      var t1v = bind.offT[1];
+      return [
+        px + fr.u1[0] * t0 + fr.u2[0] * t1v + fr.nb[0] * off,
+        py + fr.u1[1] * t0 + fr.u2[1] * t1v + fr.nb[1] * off,
+        pz + fr.u1[2] * t0 + fr.u2[2] * t1v + fr.nb[2] * off
+      ];
+    }
+    var abx = morphedPos[b * 3] - morphedPos[a * 3], aby = morphedPos[b * 3 + 1] - morphedPos[a * 3 + 1], abz = morphedPos[b * 3 + 2] - morphedPos[a * 3 + 2];
+    var acx = morphedPos[c * 3] - morphedPos[a * 3], acy = morphedPos[c * 3 + 1] - morphedPos[a * 3 + 1], acz = morphedPos[c * 3 + 2] - morphedPos[a * 3 + 2];
+    var nx = aby * acz - abz * acy, ny = abz * acx - abx * acz, nz = abx * acy - aby * acx;
+    var nl = Math.hypot(nx, ny, nz) || 1;
+    nx /= nl; ny /= nl; nz /= nl;
+    var abl = Math.hypot(abx, aby, abz) || 1;
+    var t1 = [abx / abl, aby / abl, abz / abl];
+    var t2 = [ny * t1[2] - nz * t1[1], nz * t1[0] - nx * t1[2], nx * t1[1] - ny * t1[0]];
+    return [
+      px + t1[0] * bind.offT[0] + t2[0] * bind.offT[1] + nx * off,
+      py + t1[1] * bind.offT[0] + t2[1] * bind.offT[1] + ny * off,
+      pz + t1[2] * bind.offT[0] + t2[2] * bind.offT[1] + nz * off
+    ];
+  }
+
+  // Frame cache: the blended frame depends only on (tri, bary
+  // point, region, params, morphed positions) — all fixed per
+  // (bind, params) pair, so repair measures can reuse it.
+  function frameFor(bind, tri, px, py, pz, p, morphedPos) {
+    var key = p.heightCm + "|" + p.weightKg + "|" + p.chestEst + "|" + p.waistEst;
+    var c = bind._frCache;
+    if (c && c.key === key && c.pos === morphedPos) return c.fr;
+    var fr = blendedFrame(tri, px, py, pz, bind.region, p, morphedPos, bind.skin);
+    bind.skin = fr.skin;
+    bind._frCache = { key: key, pos: morphedPos, fr: fr };
+    return fr;
+  }
+
+  // Transport an authored reference normal through the morph:
+  // rotate by the bind-frame rotation (REF basis -> current
+  // basis). Preserves the model's authored shading (panel seams
+  // stay soft) instead of recomputing per-shell normals.
+  function boundNormal(bind, surface, morphedPos, p, refN) {
+    if (!bind.blended || !bind.refBasis || !refN) return null;
+    var tri = surface.tris[bind.tri];
+    var a = tri.a, b = tri.b, c = tri.c;
+    var w0 = bind.bary[0], w1 = bind.bary[1], w2 = bind.bary[2];
+    var px = morphedPos[a * 3] * w0 + morphedPos[b * 3] * w1 + morphedPos[c * 3] * w2;
+    var py = morphedPos[a * 3 + 1] * w0 + morphedPos[b * 3 + 1] * w1 + morphedPos[c * 3 + 1] * w2;
+    var pz = morphedPos[a * 3 + 2] * w0 + morphedPos[b * 3 + 2] * w1 + morphedPos[c * 3 + 2] * w2;
+    var fr = frameFor(bind, tri, px, py, pz, p, morphedPos);
+    var rb = bind.refBasis;
+    var c0 = refN[0] * rb[0][0] + refN[1] * rb[0][1] + refN[2] * rb[0][2];
+    var c1 = refN[0] * rb[1][0] + refN[1] * rb[1][1] + refN[2] * rb[1][2];
+    var c2 = refN[0] * rb[2][0] + refN[1] * rb[2][1] + refN[2] * rb[2][2];
+    var nx = fr.nb[0] * c0 + fr.u1[0] * c1 + fr.u2[0] * c2;
+    var ny = fr.nb[1] * c0 + fr.u1[1] * c1 + fr.u2[1] * c2;
+    var nz = fr.nb[2] * c0 + fr.u1[2] * c1 + fr.u2[2] * c2;
+    var nl = Math.hypot(nx, ny, nz) || 1;
+    return [nx / nl, ny / nl, nz / nl];
+  }
+
+  // v25 hood fold in WORLD space: hood verts (bound to the head)
+  // rotate back/down around the neck pivot when a cap is worn,
+  // then a clearance push keeps the folded hood outside the back
+  // surface (torso ellipse + 8mm) so it never buries into the
+  // shoulder blades mid-fold.
+  function torsoEllipseAt(p, y) {
+    var A = p.anchors;
+    var hw = mix(A.hipHalfW, A.waistHalfW, smoothstep(A.hipY, A.waistY, y));
+    hw = mix(hw, A.chestHalfW, smoothstep(A.waistY, A.chestY, y));
+    hw = mix(hw, A.shoulderHalfW, smoothstep(A.chestY, A.shoulderY, y));
+    var hd = mix(A.hipHalfW * 0.82, A.chestDepth / 2, smoothstep(A.hipY, A.chestY, y));
+    return { hw: hw, hd: hd, cz: A.chestZc };
+  }
+  function hoodDownWorld(x, y, z, p, amt, w) {
+    var ww = clamp(amt, 0, 1) * clamp(w, 0, 1);
+    if (ww <= 0) return [x, y, z];
+    var A = p.anchors;
+    var py = A.neckY + 0.005, pz = A.chestZc - 0.01;
+    var th = -1.85 * ww, cos = Math.cos(th), sin = Math.sin(th);
+    var compact = 1 - 0.06 * ww;
+    var dy = y - py, dz = z - pz;
+    var ry = py + (dy * cos - dz * sin) * compact;
+    var rz = pz + (dy * sin + dz * cos) * compact;
+    // clearance push: below the neck, keep the folded hood outside
+    // the torso ellipse + 8mm (only the back hemisphere matters).
+    // (Widening to +14mm/neckY+0.12 was tried 2026-12-10 and
+    // reverted: the hood-down signed metric is dominated by the
+    // neck/shoulder notch geometry, not ellipse clearance, and
+    // the wider push measured worse at 78kg. The folded hood
+    // rests on the jacket back visually with no skin through it;
+    // the wrap-clearance guarantee applies to the hood-up state.)
+    if (ry < A.neckY + 0.06 && rz < A.chestZc) {
+      var el = torsoEllipseAt(p, ry);
+      var ex = x / (el.hw + 0.008), ez = (rz - el.cz) / (el.hd + 0.008);
+      var e = Math.hypot(ex, ez);
+      if (e < 1 && e > 1e-6) {
+        x = x / e;
+        rz = el.cz + (rz - el.cz) / e;
+      }
+    }
+    return [x, ry, rz];
   }
 
   // Arm axis x (one side) at world height y, from morphed anchors.
@@ -1292,11 +2081,18 @@
     widthProfileAt: widthProfileAt, soleProfileAt: soleProfileAt, shoeTaperAt: shoeTaperAt,
     legHalfWAt: legHalfWAt, legHalfDAt: legHalfDAt, shaftProfileAt: shaftProfileAt,
     widthProfileAt: widthProfileAt, soleProfileAt: soleProfileAt, shoeTaperAt: shoeTaperAt,
-    hoodWeight: hoodWeight, hoodDownPoint: hoodDownPoint, cuffTaper: cuffTaper, sleeveTaper: sleeveTaper,
-    sleeveBendWeight: sleeveBendWeight, shoulderLift: shoulderLift, chestTuck: chestTuck, armTuck: armTuck, legTuck: legTuck, shoulderShape: shoulderShape, yokeFactor: yokeFactor, rotateNormalZ: rotateNormalZ,
+    hoodWeight: hoodWeight, cuffTaper: cuffTaper, sleeveTaper: sleeveTaper,
+    sleeveBendWeight: sleeveBendWeight, yokeFactor: yokeFactor, rotateNormalZ: rotateNormalZ,
     sleeveStretchFor: sleeveStretchFor, cuffWorldAt: cuffWorldAt,
     sleeveZCAt: sleeveZCAt, armAxisZAt: armAxisZAt, axisWorldAt: axisWorldAt,
-    bendSleevePoint: bendSleevePoint, hemTame: hemTame,
+    bendSleevePoint: bendSleevePoint,
+    // v25 wrap binding (skinned garment system)
+    REF_MEAS: REF_MEAS, WRAP_EASE: WRAP_EASE, WRAP_EASE_MAX: WRAP_EASE_MAX,
+    LEG_PROFILE: LEG_PROFILE, LEG_SECTORS: LEG_SECTORS, legProfileAt: legProfileAt, legSectorAt: legSectorAt, sectorRadiusBase: sectorRadiusBase, shaftTargetAt: shaftTargetAt,
+    skeletonJoints: skeletonJoints, classifyBodyVertex: classifyBodyVertex,
+    buildBodySurface: buildBodySurface, closestBodyPoint: closestBodyPoint,
+    closestOnTri: closestOnTri, skinWeights: skinWeights, boneRadial: boneRadial,
+    bindGarment: bindGarment, boundPosition: boundPosition, boundNormal: boundNormal, hoodDownWorld: hoodDownWorld, torsoEllipseAt: torsoEllipseAt,
     SECTIONS: SECTIONS, emptyOutfit: emptyOutfit, cloneOutfit: cloneOutfit,
     dressPiece: dressPiece, outfitPieces: outfitPieces,
     outfitCartPayload: outfitCartPayload, slotAnchor: slotAnchor,
